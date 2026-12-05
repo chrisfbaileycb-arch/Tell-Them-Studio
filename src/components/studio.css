@@ -140,3 +140,6 @@ body { background:var(--studio-bg); }
 .studio-waveform input { position:absolute; inset:0; width:100%; height:54px; opacity:0; cursor:pointer; }
 .studio-waveform:focus-within { outline:2px solid #c29aff; outline-offset:4px; border-radius:4px; }
 .studio-time { color:#b9c7e0; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.lyric-ownership-notice { margin:8px 0 0; font-size:13px; line-height:1.5; color:#c4cbe0; }
+.lyric-ownership-notice strong { color:#e0e4f0; }
+.lyric-ownership-notice a { color:#93c5fd; text-decoration:underline; }

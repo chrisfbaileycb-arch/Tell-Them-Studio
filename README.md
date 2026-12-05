@@ -91,7 +91,7 @@ Tell Them Studio is engineered for **zero-local assumptions** and deploys direct
 | :--- | :--- | :--- | :--- |
 | `PORT` | No | `3000` (`8080` in Docker) | Inbound HTTP port bound on `0.0.0.0`. |
 | `NODE_ENV` | No | `development` | Set to `production` to serve prebuilt `./dist` bundles and enforce production security defaults. |
-| `GEMINI_API_KEY` | Recommended | — | Server-side Google Gemini & Lyria API key. Never exposed to browser clients. |
+| `GEMINI_API_KEY` | Recommended | — | The platform's own (house) Google Gemini & Lyria API key. Read only by `server.ts` and never sent to browsers. Users never bring their own key: every AI call is metered against their monthly plan credits (see "Generation credits"). |
 | `SESSION_SECRET` | Recommended | Auto-generated fallback | 32+ character secret used to sign `HttpOnly`, `SameSite=Lax` creator session cookies (`tt_session`). |
 | `DATABASE_URL` | No | Local `./data` fallback | PostgreSQL connection URI. Automatically bootstraps schema (`creators`, `creations`, `tracks`, `shows`, `episodes`, `publication_moderation`, `governance_logs`, `docs`) on startup. |
 | `DATABASE_SSL` | No | `false` | Set to `true` for managed cloud PostgreSQL instances requiring TLS. |
@@ -108,6 +108,16 @@ Tell Them Studio is engineered for **zero-local assumptions** and deploys direct
 | `ALLOWED_ORIGINS` | No | Same-origin & preview hosts | Comma-separated list of additional allowed CORS origins. Cross-site requests from any other origin are refused; `*` must be set explicitly. |
 | `TRUST_PROXY` | No | `1` in production, off otherwise | Number of proxy hops in front of the app. Needed so rate limits are per visitor (not per platform proxy) and `https` is detected. Use `2` when a CDN sits in front of the platform proxy. |
 | `ADMIN_API_TOKEN` | No | — | Bearer token enabling `/api/admin/*` moderator queue and takedown endpoints. |
+
+### Generation credits
+
+All AI generation runs server-side with the house key and is gated by a per-creator monthly credit allowance from the membership plans in `src/config/plans.ts` (Free 6, Creator 80, Pro 250, Business 800).
+
+- A creator session (a claimed handle) is required for every metered endpoint; without one the API answers `401 session_required`.
+- Credits are reserved atomically **before** the provider is called (`consumeCredits` in the catalog repository: a single conditional `INSERT ... ON CONFLICT DO UPDATE ... WHERE used + cost <= allowance` on PostgreSQL, a synchronous check-and-set in the file driver), so concurrent requests can never overspend. When nothing is left the API answers `402 credits_exhausted` with the current balance.
+- Requests that fail, or that only produce a labeled placeholder, are refunded. Charged renders return a `renderId` receipt that covers one AI title and one AI cover at no extra cost.
+- Costs: lyric draft or creative-assistant request 1, hook/jingle 1, radio spot 1, full song 2, podcast episode 3. Allowances reset at the start of each UTC month.
+- `GET /api/credits` returns the signed-in creator's balance. Until billing ships, creators default to Free; moderators assign plans with `PUT /api/admin/creators/:handle/plan` (`{ "planId": "pro" }`, bearer `ADMIN_API_TOKEN`).
 
 ---
 
@@ -178,4 +188,4 @@ npm test
 
 ## License
 
-Released under the **MIT License**. See [`LICENSE`](./LICENSE) for full license text.
+Proprietary. Copyright (c) 2026 Signal F Holdings LLC. All rights reserved. No license to use, copy, modify or distribute this software is granted without a separate written agreement; see [`LICENSE`](./LICENSE). Users of the hosted service are governed by its [terms of use](./terms.html).

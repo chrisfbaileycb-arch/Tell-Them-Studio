@@ -5,6 +5,7 @@ import type {
 } from '../../types/community';
 import {
   CatalogRepository,
+  CreditUsageResult,
   DocKeys,
   DocRow,
   HandleTakenError,
@@ -83,6 +84,15 @@ CREATE TABLE IF NOT EXISTS docs (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS docs_unique_pair_idx ON docs (collection, k1, k2) WHERE k1 IS NOT NULL AND k2 IS NOT NULL;
 CREATE INDEX IF NOT EXISTS docs_lookup_idx ON docs (collection, k1, n1);
+
+-- Monthly credit metering: one row per creator per billing period (UTC month, 'YYYY-MM').
+CREATE TABLE IF NOT EXISTS credit_usage (
+  creator_id  TEXT NOT NULL REFERENCES creators(id) ON DELETE CASCADE,
+  period      TEXT NOT NULL,
+  used        INTEGER NOT NULL DEFAULT 0 CHECK (used >= 0),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (creator_id, period)
+);
 
 -- Automatic production bootstrap tables for tracks, shows, episodes, and governance_logs
 CREATE TABLE IF NOT EXISTS tracks (
@@ -446,5 +456,38 @@ export class PostgresCatalogRepository implements CatalogRepository {
     } finally {
       client.release();
     }
+  }
+
+  // ------------------------------------------------------------- credit metering
+  async consumeCredits(creatorId: string, period: string, amount: number, allowance: number): Promise<CreditUsageResult> {
+    // One statement under the row lock: the allowance check and the increment cannot interleave.
+    const { rows } = await this.pool.query(
+      `INSERT INTO credit_usage (creator_id, period, used, updated_at)
+         SELECT $1::text, $2::text, $3::int, NOW() WHERE $3::int <= $4::int
+       ON CONFLICT (creator_id, period) DO UPDATE
+         SET used = credit_usage.used + EXCLUDED.used, updated_at = NOW()
+         WHERE credit_usage.used + EXCLUDED.used <= $4::int
+       RETURNING used`,
+      [creatorId, period, amount, allowance]
+    );
+    if (rows[0]) return { ok: true, used: Number(rows[0].used) };
+    return { ok: false, used: await this.getCreditUsage(creatorId, period) };
+  }
+
+  async refundCredits(creatorId: string, period: string, amount: number): Promise<number> {
+    const { rows } = await this.pool.query(
+      `UPDATE credit_usage SET used = GREATEST(0, used - $3::int), updated_at = NOW()
+        WHERE creator_id = $1 AND period = $2 RETURNING used`,
+      [creatorId, period, amount]
+    );
+    return rows[0] ? Number(rows[0].used) : 0;
+  }
+
+  async getCreditUsage(creatorId: string, period: string): Promise<number> {
+    const { rows } = await this.pool.query('SELECT used FROM credit_usage WHERE creator_id = $1 AND period = $2', [
+      creatorId,
+      period,
+    ]);
+    return rows[0] ? Number(rows[0].used) : 0;
   }
 }

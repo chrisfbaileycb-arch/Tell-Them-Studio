@@ -4,6 +4,7 @@ import { ArrowRight, AudioLines, ChevronDown, Download, Guitar, Headphones, Mic,
 import type { BandArchetype, Duration, LyricsOption, SongResult, VocalArrangement } from '../../types';
 import { BAND_ARCHETYPES, VOCAL_ARRANGEMENTS, createUniqueSongArtworkSvg, describeSongPictureTheme } from '../../constants';
 import { describeGenerationFallback } from '../utils/generationFallback';
+import { LyricOwnershipNotice } from './LyricOwnershipNotice';
 
 type ImageReference = { data: string; mimeType: string; previewUrl: string };
 type Props = {
@@ -112,6 +113,7 @@ export function MusicStudio(p: Props) {
       {p.lyricsMode === 'Custom' && <div className="music-section studio-lyrics-editor">
         <label htmlFor="custom-lyrics-box">Your lyrics</label>
         <textarea id="custom-lyrics-box" aria-label="Custom lyrics" value={p.lyrics} onChange={e => p.onLyrics(e.target.value)} placeholder="[Verse]\nWrite or paste your own lyrics for the music you want to create…" />
+        <LyricOwnershipNotice />
       </div>}
       <fieldset className="music-section length-section"><legend>5. Target length</legend><div className="studio-lengths">
         {lengths.map(({ value, time, label }) => <button key={value} type="button" aria-label={`${time} ${label}`} aria-pressed={p.duration === value} onClick={() => p.onDuration(value)}><span>{time}</span><small>{label}</small></button>)}

@@ -17,6 +17,7 @@ import { HandleTakenError } from '../catalog/CatalogRepository';
 import { ByteRange } from '../storage/ObjectStorageAdapter';
 import { sniffAudio, validateCreationRequest } from '../moderation';
 import { registerGovernanceRoutes } from './governanceRoutes';
+import { creditBalance } from '../credits';
 import { registerDistributionRoutes } from './distributionRoutes';
 import { emitCreationEvent } from '../distribution/webhooks';
 import {
@@ -275,6 +276,17 @@ export function createCatalogRouter(opts: CatalogRouteOptions): Router {
     res.status(204).end();
   });
 
+  // ---------------------------------------------------------------- credits
+  router.get('/api/credits', withCatalog, requireSession, async (_req, res, next) => {
+    try {
+      const { ctx, creator } = locals(res) as Required<ReturnType<typeof locals>>;
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ credits: await creditBalance(ctx, creator.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // -------------------------------------------------------------- creations
   const saveWithModeration = async (
     ctx: CatalogContext,
@@ -531,6 +543,9 @@ export function createCatalogRouter(opts: CatalogRouteOptions): Router {
           stored.isPublished = true;
         } else {
           stored.isPublished = false;
+          // Remix consent is given for public work. Taking a creation private withdraws it, so
+          // publishing again later never silently re-opens remixing without a fresh choice.
+          stored.remixPermitted = false;
         }
         stored.updatedAt = new Date().toISOString();
         await ctx.repo.updateCreation(stored);
@@ -594,6 +609,7 @@ export function createCatalogRouter(opts: CatalogRouteOptions): Router {
   router.use('/api/admin', catalogErrorHandler);
   router.use('/api/creations', catalogErrorHandler);
   router.use('/api/session', catalogErrorHandler);
+  router.use('/api/credits', catalogErrorHandler);
   return router;
 }
 

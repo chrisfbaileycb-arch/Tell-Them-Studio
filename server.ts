@@ -13,6 +13,14 @@ import { startCatalog } from './src/server/catalog/factory';
 import { catalogErrorHandler, createCatalogRouter } from './src/server/routes/catalogRoutes';
 import { createPageRenderer } from './src/server/pages';
 import { createNotFoundHandler, createSiteRouter } from './src/server/routes/siteRoutes';
+import type { CreditAction } from './src/config/plans';
+import {
+  type CreditBalance,
+  issueRenderReceipt,
+  reserveCredits,
+  sendReserveFailure,
+  useRenderReceipt,
+} from './src/server/credits';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ quiet: true });
@@ -276,6 +284,42 @@ async function generateTextWithFallback(ai: GoogleGenAI, prompt: string, config?
   throw lastError instanceof Error ? lastError : new Error(getErrorMessage(lastError));
 }
 
+/**
+ * One metered generation request. Credits are reserved before any provider call; `finish(true)`
+ * keeps the charge (and can issue a render receipt for the free title and cover art),
+ * `finish(false)` refunds it. Anything left unfinished when the handler exits is refunded, so a
+ * thrown error can never cost the creator credits.
+ */
+interface MeteredRequest {
+  finish(charged: boolean, withReceipt?: boolean): Promise<{ credits: CreditBalance; renderId?: string }>;
+  abandon(): Promise<void>;
+}
+
+async function reserveOrReply(req: express.Request, res: express.Response, action: CreditAction): Promise<MeteredRequest | null> {
+  const outcome = await reserveCredits(catalog.getContext, req, action);
+  if (!('hold' in outcome)) {
+    sendReserveFailure(res, outcome);
+    return null;
+  }
+  const { hold } = outcome;
+  let finished = false;
+  return {
+    async finish(charged, withReceipt = false) {
+      finished = true;
+      if (!charged) await hold.refund();
+      const credits = await hold.balance();
+      const renderId = charged && withReceipt ? await issueRenderReceipt(catalog.getContext, hold.creator.id) : undefined;
+      return renderId ? { credits, renderId } : { credits };
+    },
+    async abandon() {
+      if (!finished) {
+        finished = true;
+        await hold.refund().catch((err: unknown) => console.error('Credit refund failed:', getErrorMessage(err)));
+      }
+    },
+  };
+}
+
 /** Why a placeholder was returned: no provider key on this server, or the provider call failed. */
 function fallbackReason(): GenerationFallback['reason'] {
   return resolveServerApiKey() ? 'provider_unavailable' : 'not_configured';
@@ -336,6 +380,8 @@ app.post('/api/creative-assistant', aiOriginGuard, aiGenerationLimiter, async (r
   const invalid = validateCreativeRequest(req.body);
   if (invalid) return res.status(400).json({ error: invalid, code: 'invalid_input' });
   if (!resolveServerApiKey()) return res.status(503).json({ error: 'The creative assistant is not connected yet. Configure GEMINI_API_KEY on the server. Your library and original sketches work without it.' });
+  const meter = await reserveOrReply(req, res, 'lyrics');
+  if (!meter) return;
   try {
     const { task, message, history = [], genre = '', audio } = req.body;
     const parts: any[] = [{ text: `Task: ${task}. Creative direction: ${genre}.\n${message}` }];
@@ -345,11 +391,18 @@ app.post('/api/creative-assistant', aiOriginGuard, aiGenerationLimiter, async (r
       contents: [...history.map((m: any) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] })), { role: 'user', parts }],
       config: { systemInstruction: CREATIVE_SYSTEM_INSTRUCTION, maxOutputTokens: 2400, httpOptions: { timeout: 60000 } },
     });
-    if (!response.text?.trim()) return res.status(502).json({ error: 'The assistant returned no response. Try a shorter or different brief.' });
-    res.json({ text: response.text.trim() });
+    if (!response.text?.trim()) {
+      return res.status(502).json({ error: 'The assistant returned no response. Try a shorter or different brief.', ...(await meter.finish(false)) });
+    }
+    res.json({ text: response.text.trim(), ...(await meter.finish(true)) });
   } catch (error: unknown) {
     console.warn('Creative assistant warning:', getErrorMessage(error));
-    res.status(502).json({ error: 'The AI service could not complete this request. Check the configured model and provider access, then try again.' });
+    res.status(502).json({
+      error: 'The AI service could not complete this request. Check the configured model and provider access, then try again.',
+      ...(await meter.finish(false).catch(() => ({}))),
+    });
+  } finally {
+    await meter.abandon();
   }
 });
 
@@ -366,7 +419,11 @@ app.post('/api/generate-title', aiOriginGuard, aiGenerationLimiter, async (req, 
   const musicPrompt = mp.value;
   const lyricContext = lc.value;
 
+  // AI titles are included with a charged render (one per render receipt). Anything else gets
+  // the deterministic title below, which never calls the provider.
+  const covered = await useRenderReceipt(catalog.getContext, req, req.body.renderId, 'title');
   try {
+    if (!covered) throw new Error('No paid render receipt for an AI title.');
     const ai = getAiClient();
     const prompt = `Based on this music prompt: "${musicPrompt}" and these lyrics: "${lyricContext.substring(0, 500)}", generate a catchy, evocative, short song title (3 words max). Return ONLY the title string, no quotes or extra text.`;
     const response = await generateTextWithFallback(ai, prompt);
@@ -400,6 +457,9 @@ app.post('/api/generate-cover', aiOriginGuard, aiGenerationLimiter, async (req, 
     return res.status(400).json({ error: 'Invalid cover art request parameters.', code: 'invalid_input' });
   }
 
+  if (!(await useRenderReceipt(catalog.getContext, req, req.body.renderId, 'cover'))) {
+    return res.json({ coverImageUrl: null, warning: 'AI cover art is included with a paid render; using studio artwork.' });
+  }
   try {
     const ai = getAiClient();
     const imagePrompt = `A high-quality, professional square album cover picture that coincides directly with the song titled "${ti.value}" (${ge.value}). Visual story & atmosphere from the song: ${mp.value}. Lyric imagery: ${lc.value.substring(0, 240)}. Editorial studio photography and graphic art aesthetic. IMPORTANT: Ignore any mention of BPM or musical scale in the prompt; do NOT print any numbers, BPM, or scale text on the image.`;
@@ -446,6 +506,8 @@ app.post('/api/generate-music', aiOriginGuard, aiGenerationLimiter, async (req, 
   const isClip = Boolean(req.body.isClip);
   const images = imgCheck.value;
 
+  const meter = await reserveOrReply(req, res, isClip ? 'clip' : 'song');
+  if (!meter) return;
   let ai: GoogleGenAI | null = null;
   try {
     ai = getAiClient();
@@ -519,20 +581,24 @@ app.post('/api/generate-music', aiOriginGuard, aiGenerationLimiter, async (req, 
         audioBase64: audioAccumulator,
         mimeType,
         rawText: textAccumulator,
+        ...(await meter.finish(true, true)),
       });
     }
 
+    // A placeholder sketch is not what was asked for, so it is never charged.
     const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip);
-    return res.json(fallback);
+    return res.json({ ...fallback, ...(await meter.finish(false)) });
   } catch (error: unknown) {
     console.warn('Music generation fell back to studio synthesizer:', getErrorMessage(error));
     try {
       const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip);
-      return res.json(fallback);
+      return res.json({ ...fallback, ...(await meter.finish(false)) });
     } catch (innerErr: unknown) {
       console.error('Fallback music synthesis error:', getErrorMessage(innerErr));
       return res.status(500).json({ error: 'Music synthesis failed.', code: 'synthesis_failed' });
     }
+  } finally {
+    await meter.abandon();
   }
 });
 
@@ -569,6 +635,8 @@ app.post('/api/generate-podcast', aiOriginGuard, aiGenerationLimiter, async (req
   const scheduleDay = sd.value;
   const scheduleTime = stm.value;
 
+  const meter = await reserveOrReply(req, res, 'podcast');
+  if (!meter) return;
   try {
     const ai = getAiClient();
 
@@ -706,6 +774,8 @@ Return JSON with:
       audioBase64,
       mimeType,
       ...(fallback ? { fallback } : {}),
+      // Charged only when both the script and the voices are real.
+      ...(await meter.finish(!fallback, true)),
     });
   } catch (error: unknown) {
     console.warn('Podcast synthesis fallback triggered:', getErrorMessage(error));
@@ -722,7 +792,10 @@ Return JSON with:
       audioBase64,
       mimeType: 'audio/wav',
       fallback: { audio: true, text: true, reason: fallbackReason() } satisfies GenerationFallback,
+      ...(await meter.finish(false)),
     });
+  } finally {
+    await meter.abandon();
   }
 });
 
@@ -752,6 +825,8 @@ app.post('/api/generate-commercial', aiOriginGuard, aiGenerationLimiter, async (
   const spotLength = sl.value;
   const voiceName = vn.value;
 
+  const meter = await reserveOrReply(req, res, 'commercial');
+  if (!meter) return;
   try {
     const ai = getAiClient();
 
@@ -886,6 +961,8 @@ Return JSON with:
       audioBase64,
       mimeType,
       ...(fallback ? { fallback } : {}),
+      // Charged only when both the copy and the voiceover are real.
+      ...(await meter.finish(!fallback, true)),
     });
   } catch (error: unknown) {
     console.warn('Commercial synthesis fallback triggered:', getErrorMessage(error));
@@ -901,7 +978,10 @@ Return JSON with:
       audioBase64,
       mimeType: 'audio/wav',
       fallback: { audio: true, text: true, reason: fallbackReason() } satisfies GenerationFallback,
+      ...(await meter.finish(false)),
     });
+  } finally {
+    await meter.abandon();
   }
 });
 

@@ -7,6 +7,20 @@
 import { logFunctionCall } from '../utils/logger';
 import { createUniqueSongArtworkSvg } from '../../constants';
 import type { GenerationFallback } from '../../types';
+import { creditErrorFrom, noteCredits } from '../utils/creditsClient';
+
+/**
+ * Reads a metered generation response. Credit refusals (no session, no credits left) become a
+ * `CreditError` with the server's message; every response's balance updates the credit store.
+ */
+async function readMetered<T>(res: Response, failure: string): Promise<T> {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw creditErrorFrom(res.status, data) ?? new Error(data?.error || failure);
+  }
+  noteCredits(data?.credits);
+  return data as T;
+}
 
 export const parseModelOutput = (text: string): { lyrics: string; metadata: string } => {
   logFunctionCall('parseModelOutput', { textLength: text.length });
@@ -21,16 +35,21 @@ export const parseModelOutput = (text: string): { lyrics: string; metadata: stri
   return { lyrics: text, metadata: '' };
 };
 
+/**
+ * `renderId` is the receipt a charged render returns: it covers one AI title and one AI cover at
+ * no extra cost. Without one the server answers with a simple title and no cover art.
+ */
 export const generateSongTitle = async (
   musicPrompt: string,
-  lyricContext: string
+  lyricContext: string,
+  renderId?: string
 ): Promise<string> => {
   logFunctionCall('generateSongTitle', { musicPrompt, lyricContextLength: lyricContext.length });
   try {
     const res = await fetch('/api/generate-title', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ musicPrompt, lyricContext }),
+      body: JSON.stringify({ musicPrompt, lyricContext, renderId }),
     });
     if (!res.ok) throw new Error('Title API failed');
     const data = await res.json();
@@ -48,14 +67,15 @@ export const generateCoverArt = async (
   motif: 'band' | 'podcast' | 'commercial' | 'halloween' | 'christmas' | 'radio' = 'band',
   genre?: string,
   creatorHandle?: string,
-  seed?: string | number
+  seed?: string | number,
+  renderId?: string
 ): Promise<string> => {
   logFunctionCall('generateCoverArt', { musicPrompt, lyricContextLength: lyricContext.length, title });
   try {
     const res = await fetch('/api/generate-cover', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ musicPrompt, lyricContext, title, genre }),
+      body: JSON.stringify({ musicPrompt, lyricContext, title, genre, renderId }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -80,17 +100,13 @@ export const requestMusicGeneration = async (params: {
   promptText: string;
   isClip: boolean;
   images: { data: string; mimeType: string }[];
-}): Promise<{ audioBase64: string; mimeType: string; rawText: string; fallback?: GenerationFallback }> => {
+}): Promise<{ audioBase64: string; mimeType: string; rawText: string; fallback?: GenerationFallback; renderId?: string }> => {
   const res = await fetch('/api/generate-music', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Music generation failed');
-  }
-  return data;
+  return readMetered(res, 'Music generation failed');
 };
 
 export const requestPodcastGeneration = async (params: {
@@ -109,11 +125,7 @@ export const requestPodcastGeneration = async (params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Podcast generation failed');
-  }
-  return data;
+  return readMetered<any>(res, 'Podcast generation failed');
 };
 
 export const requestCommercialGeneration = async (params: {
@@ -130,9 +142,5 @@ export const requestCommercialGeneration = async (params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Commercial generation failed');
-  }
-  return data;
+  return readMetered<any>(res, 'Commercial generation failed');
 };
