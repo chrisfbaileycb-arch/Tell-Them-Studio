@@ -81,6 +81,14 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
           handleImageUpload={studio.handleImageUpload}
           removeImage={studio.removeImage}
           handleGenerate={() => studio.handleGenerate()}
+          generateWithLyrics={(lyrics, premise) =>
+            studio.handleGenerate({
+              prompt: studio.prompt.trim() || premise,
+              duration: studio.duration,
+              lyricsOption: 'Custom',
+              customLyrics: lyrics,
+            })
+          }
           isGenerating={studio.gen.results.some((r) => r.status === 'generating')}
           ipRespectConfirmed={studio.ipRespectConfirmed}
           setIpRespectConfirmed={studio.setIpRespectConfirmed}

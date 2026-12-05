@@ -119,6 +119,15 @@ All AI generation runs server-side with the house key and is gated by a per-crea
 - Costs: lyric draft or creative-assistant request 1, hook/jingle 1, radio spot 1, full song 2, podcast episode 3. Allowances reset at the start of each UTC month.
 - `GET /api/credits` returns the signed-in creator's balance. Until billing ships, creators default to Free; moderators assign plans with `PUT /api/admin/creators/:handle/plan` (`{ "planId": "pro" }`, bearer `ADMIN_API_TOKEN`).
 
+### 3-option lyric studio
+
+In the Music Studio, **Lyrics → Mix & match 3 options** opens the lyric studio (`src/components/LyricSplicer.tsx`).
+
+- `POST /api/lyric-options` (`{ premise, genre, vocals }`) costs 1 credit and returns exactly three options, each with the same labelled sections (`verse_1`, `chorus`, `verse_2`, `bridge`, `outro`) and matching line counts, so sections can be swapped between options. Output that is incomplete is refunded, never shown. Premises are checked with the shared kindness rules before any credit is reserved.
+- Editing a section, sending it to the master workbench, reordering, relabelling and manual line edits all happen in the browser and cost nothing. Options, the master and the locked lyrics are saved as browser drafts.
+- **Lock in lyrics** places the assembled song in the custom-lyrics editor; **Create music with these lyrics** renders it through the normal song pipeline, charging the song (2) or clip (1) cost.
+- Shared helpers (validation, compile, reorder, prompt) live in `src/utils/lyricSplicer.ts`.
+
 ---
 
 ## 4. Public Site, Pricing & Share Pages

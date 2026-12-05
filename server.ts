@@ -14,6 +14,13 @@ import { catalogErrorHandler, createCatalogRouter } from './src/server/routes/ca
 import { createPageRenderer } from './src/server/pages';
 import { createNotFoundHandler, createSiteRouter } from './src/server/routes/siteRoutes';
 import type { CreditAction } from './src/config/plans';
+import { validateKindnessAndSafety } from './src/services/contentSafety';
+import {
+  LYRIC_SECTIONS,
+  MAX_PREMISE_CHARS,
+  buildLyricOptionsPrompt,
+  normalizeLyricOptions,
+} from './src/utils/lyricSplicer';
 import {
   type CreditBalance,
   issueRenderReceipt,
@@ -399,6 +406,81 @@ app.post('/api/creative-assistant', aiOriginGuard, aiGenerationLimiter, async (r
     console.warn('Creative assistant warning:', getErrorMessage(error));
     res.status(502).json({
       error: 'The AI service could not complete this request. Check the configured model and provider access, then try again.',
+      ...(await meter.finish(false).catch(() => ({}))),
+    });
+  } finally {
+    await meter.abandon();
+  }
+});
+
+// Three lyric options for one credit. Each option has the same five labelled sections, so the
+// studio can splice sections between options and edit them without another request.
+app.post('/api/lyric-options', aiOriginGuard, aiGenerationLimiter, async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'A JSON object body is required.', code: 'invalid_body' });
+  }
+  const pr = sanitizeText(req.body.premise, MAX_PREMISE_CHARS, '');
+  const ge = sanitizeText(req.body.genre, 120, '');
+  const vo = sanitizeText(req.body.vocals, 120, '');
+  if (!pr.ok || !ge.ok || !vo.ok) {
+    return res.status(400).json({ error: `Describe your song idea in up to ${MAX_PREMISE_CHARS.toLocaleString('en-US')} characters.`, code: 'invalid_input' });
+  }
+  if (pr.value.length < 3) {
+    return res.status(400).json({ error: 'Describe your song idea first.', code: 'invalid_input' });
+  }
+  const safety = validateKindnessAndSafety(pr.value);
+  if (!safety.valid) return res.status(400).json({ error: safety.reason, code: 'unsafe_input' });
+  if (!resolveServerApiKey()) {
+    return res.status(503).json({ error: 'Lyric writing is not connected yet. Configure GEMINI_API_KEY on the server. You can still write your own lyrics.', code: 'not_configured' });
+  }
+  const meter = await reserveOrReply(req, res, 'lyrics');
+  if (!meter) return;
+  try {
+    const sectionSchema = Object.fromEntries(LYRIC_SECTIONS.map((k) => [k, { type: Type.STRING }]));
+    const response = await generateTextWithFallback(getAiClient(), buildLyricOptionsPrompt({ premise: pr.value, genre: ge.value, vocals: vo.value }), {
+      systemInstruction: CREATIVE_SYSTEM_INSTRUCTION,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          options: {
+            type: Type.ARRAY,
+            minItems: '3',
+            maxItems: '3',
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                angle: { type: Type.STRING },
+                title: { type: Type.STRING },
+                sections: { type: Type.OBJECT, properties: sectionSchema, required: [...LYRIC_SECTIONS] },
+              },
+              required: ['angle', 'title', 'sections'],
+            },
+          },
+        },
+        required: ['options'],
+      },
+    });
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(response.text || '');
+    } catch {
+      parsed = null;
+    }
+    const options = normalizeLyricOptions(parsed);
+    if (!options) {
+      return res.status(502).json({
+        error: 'The lyric writer returned an incomplete draft. Nothing was charged; please try again.',
+        code: 'incomplete_output',
+        ...(await meter.finish(false)),
+      });
+    }
+    res.json({ options, ...(await meter.finish(true)) });
+  } catch (error: unknown) {
+    console.warn('Lyric options warning:', getErrorMessage(error));
+    res.status(502).json({
+      error: 'The AI service could not write lyrics right now. Nothing was charged; please try again.',
+      code: 'provider_unavailable',
       ...(await meter.finish(false).catch(() => ({}))),
     });
   } finally {
