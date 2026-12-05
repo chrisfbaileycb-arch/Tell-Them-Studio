@@ -120,7 +120,7 @@ test.describe('public site', () => {
     // Only the free plan can be started; nothing paid is purchasable yet.
     await expect(page.locator('.plan[data-plan="free"]').getByRole('link', { name: 'Start free' })).toHaveAttribute('href', '/studio');
     await expect(page.locator('.plan .btn-disabled')).toHaveCount(3);
-    await expect(page.locator('.credit-table tbody tr')).toHaveCount(6);
+    await expect(page.locator('.credit-table tbody tr')).toHaveCount(8);
   });
 
   test('legal pages are published as clearly labelled drafts', async ({ request }) => {
