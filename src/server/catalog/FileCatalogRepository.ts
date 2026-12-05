@@ -7,6 +7,7 @@ import type {
 } from '../../types/community';
 import {
   CatalogRepository,
+  CreditUsageResult,
   DocKeys,
   DocRow,
   HandleTakenError,
@@ -22,9 +23,11 @@ interface FileState {
   creations: Record<string, StoredCreation>;
   moderation: Record<string, PublicationModeration>;
   docs: Record<string, Record<string, DocRow<unknown>>>;
+  /** Credits used per `${creatorId}|${period}`. */
+  credits: Record<string, number>;
 }
 
-const emptyState = (): FileState => ({ version: 1, creators: {}, creations: {}, moderation: {}, docs: {} });
+const emptyState = (): FileState => ({ version: 1, creators: {}, creations: {}, moderation: {}, docs: {}, credits: {} });
 
 /** Fills governance fields for records persisted before Phase 4. */
 function upgrade(c: StoredCreation): StoredCreation {
@@ -72,6 +75,7 @@ export class FileCatalogRepository implements CatalogRepository {
           ),
           moderation: parsed.moderation ?? {},
           docs: parsed.docs ?? {},
+          credits: parsed.credits ?? {},
         };
       }
     } catch (err: unknown) {
@@ -245,5 +249,28 @@ export class FileCatalogRepository implements CatalogRepository {
     due.keys = { ...due.keys, k1: 'leased', n1: leaseUntil };
     await this.persist();
     return structuredClone(due) as DocRow<T>;
+  }
+
+  // ------------------------------------------------------------- credit metering
+  async consumeCredits(creatorId: string, period: string, amount: number, allowance: number): Promise<CreditUsageResult> {
+    const key = `${creatorId}|${period}`;
+    // Check-and-set is synchronous, so concurrent requests cannot both spend the last credits.
+    const used = this.state.credits[key] ?? 0;
+    if (used + amount > allowance) return { ok: false, used };
+    this.state.credits[key] = used + amount;
+    await this.persist();
+    return { ok: true, used: used + amount };
+  }
+
+  async refundCredits(creatorId: string, period: string, amount: number): Promise<number> {
+    const key = `${creatorId}|${period}`;
+    const next = Math.max(0, (this.state.credits[key] ?? 0) - amount);
+    this.state.credits[key] = next;
+    await this.persist();
+    return next;
+  }
+
+  async getCreditUsage(creatorId: string, period: string): Promise<number> {
+    return this.state.credits[`${creatorId}|${period}`] ?? 0;
   }
 }

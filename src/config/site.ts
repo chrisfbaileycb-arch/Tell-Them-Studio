@@ -19,12 +19,12 @@ export const SITE = {
    */
   legal: {
     /** Registered name of the business operating the service, e.g. "Example Audio LLC". */
-    entityName: '',
+    entityName: 'Signal F Holdings LLC',
     /** Public contact address for support, privacy and rights requests. */
     contactEmail: '',
     /** Governing law, e.g. "the State of Ohio, USA". */
     governingLaw: '',
     reviewed: false,
-    lastUpdated: 'November 10, 2026',
+    lastUpdated: 'December 5, 2026',
   },
 };

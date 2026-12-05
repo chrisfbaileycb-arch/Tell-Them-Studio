@@ -229,6 +229,11 @@ export const StudioGallery: React.FC<StudioGalleryProps> = ({
                           : result.title ||
                             (isGenerating ? 'Synthesizing Studio Master...' : 'Untitled Track')}
                       </h3>
+                      {isFailed && result.error && (
+                        <p role="alert" data-testid="generation-error" className="w-full text-sm font-medium text-amber-700">
+                          {result.error}
+                        </p>
+                      )}
 
                       <div
                         className="flex flex-wrap items-center gap-2"

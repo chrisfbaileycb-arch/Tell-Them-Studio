@@ -26,6 +26,8 @@ import {
   revokeTree,
   tokenMatches,
 } from '../governance';
+import { creditBalance, isPlanId, setMembership } from '../credits';
+import { normalizeHandle } from '../session';
 
 type ApiError = (res: Response, status: number, code: string, error: string, extra?: Record<string, unknown>) => unknown;
 
@@ -280,4 +282,19 @@ export function registerGovernanceRoutes(router: Router, h: GovernanceRouteHelpe
     }
   });
 
+  // Membership plans. Until billing ships this is how a creator's plan (and so their monthly
+  // credit allowance) is assigned. The change applies to the current month immediately.
+  router.put('/api/admin/creators/:handle/plan', withCatalog, adminGuard, async (req, res, next) => {
+    try {
+      const { ctx } = locals(res);
+      const handle = normalizeHandle(String(req.params.handle));
+      const creator = handle ? await ctx.repo.getCreatorByHandle(handle) : null;
+      if (!creator) return apiError(res, 404, 'not_found', 'Creator not found.');
+      if (!isPlanId(req.body?.planId)) return apiError(res, 400, 'invalid_plan', 'planId must be one of: free, creator, pro, business.');
+      const membership = await setMembership(ctx, creator.id, req.body.planId, 'admin');
+      res.json({ handle: creator.handle, membership, credits: await creditBalance(ctx, creator.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
 }
