@@ -97,13 +97,13 @@ const INITIAL_OTHER_HUBS: SpecialtyHubItem[] = [
     targetTab: 'commercials',
   },
   {
-    id: 'hub-podcast',
-    title: 'Weekly 5–10m Mini-Podcast Hub',
-    category: 'Scheduled Talk · Anti-Spam',
+    id: 'hub-pitch',
+    title: 'Marketing & Video Pitch Studio',
+    category: '30s–90s · ElevenLabs MP3 & Video Muxer',
     description:
-      'Consistent weekly dual-host episodes between 5 and 10 minutes with 1080p video export for Spotify and YouTube.',
-    actionLabel: 'Open Mini-Podcasts',
-    targetTab: 'podcasts',
+      'Turn rough notes into timed founder pitches, 2-host product breakdowns, or restaurant walkthroughs—and merge directly onto your .mp4 in the browser.',
+    actionLabel: 'Open Marketing & Video Pitch Studio',
+    targetTab: 'pitch',
   },
   {
     id: 'hub-serenity',

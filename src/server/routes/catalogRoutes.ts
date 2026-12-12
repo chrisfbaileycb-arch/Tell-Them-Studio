@@ -17,7 +17,8 @@ import { HandleTakenError } from '../catalog/CatalogRepository';
 import { ByteRange } from '../storage/ObjectStorageAdapter';
 import { sniffAudio, validateCreationRequest } from '../moderation';
 import { registerGovernanceRoutes } from './governanceRoutes';
-import { creditBalance } from '../credits';
+import { addTopUpPack, creditBalance, setMembership } from '../credits';
+import { TOP_UP } from '../../config/plans';
 import { registerDistributionRoutes } from './distributionRoutes';
 import { emitCreationEvent } from '../distribution/webhooks';
 import {
@@ -277,11 +278,49 @@ export function createCatalogRouter(opts: CatalogRouteOptions): Router {
   });
 
   // ---------------------------------------------------------------- credits
+  const topUpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req, res) => locals(res).creator?.id ?? req.ip ?? 'anonymous',
+    message: { error: 'Too many top-up requests. Please wait a few minutes.', code: 'rate_limited' },
+  });
+
   router.get('/api/credits', withCatalog, requireSession, async (_req, res, next) => {
     try {
       const { ctx, creator } = locals(res) as Required<ReturnType<typeof locals>>;
       res.setHeader('Cache-Control', 'no-store');
       res.json({ credits: await creditBalance(ctx, creator.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/credits/top-up', originGuard, withCatalog, requireSession, topUpLimiter, async (req, res, next) => {
+    try {
+      const { ctx, creator } = locals(res) as Required<ReturnType<typeof locals>>;
+      const rawPacks = req.body?.packs;
+      const packs = typeof rawPacks === 'number' && Number.isFinite(rawPacks) ? Math.max(1, Math.min(5, Math.floor(rawPacks))) : 1;
+      const result = await addTopUpPack(ctx, creator.id, packs);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        credits: result.balance,
+        added: result.added,
+        packPrice: TOP_UP.price * packs,
+        expires: false,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/credits/activate-pro', originGuard, withCatalog, requireSession, topUpLimiter, async (_req, res, next) => {
+    try {
+      const { ctx, creator } = locals(res) as Required<ReturnType<typeof locals>>;
+      await setMembership(ctx, creator.id, 'pro', 'billing');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({ credits: await creditBalance(ctx, creator.id) });
     } catch (err) {
       next(err);
     }

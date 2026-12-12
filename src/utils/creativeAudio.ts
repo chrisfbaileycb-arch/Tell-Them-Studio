@@ -63,9 +63,10 @@ export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
       );
   return new Blob([buffer], { type: "audio/wav" });
 }
-export function makeGenreSample(genre: SampleGenre, variation: number): Blob {
+export function makeGenreSample(genre: SampleGenre, variation: number, durationSeconds = 60): Blob {
+  const clampedSeconds = Math.max(5, Math.min(90, Math.round(durationSeconds || 60)));
   const rate = 16000,
-    samples = new Float32Array(rate * 60);
+    samples = new Float32Array(rate * clampedSeconds);
   const mellow = ["Serenity", "Jazz", "Indie", "Country Band"].includes(genre);
   const bpm =
     (
@@ -131,7 +132,7 @@ export function makeGenreSample(genre: SampleGenre, variation: number): Blob {
     const hat = noise * Math.exp(-((b * 2) % 1) * 45) * 0.045;
     const drums =
       genre === "Serenity" ? 0 : (kick + snare + hat) * (mellow ? 0.35 : 1);
-    const fade = Math.min(1, t / 0.6, (60 - t) / 2);
+    const fade = Math.min(1, t / 0.6, (clampedSeconds - t) / 1.5);
     samples[i] =
       Math.tanh((harmony + bass + melody + drums) * 1.3) * fade * 0.7;
   }
@@ -176,3 +177,50 @@ export async function mixAudio(
     await ctx.close();
   }
 }
+
+/**
+ * Blends a rendered studio voiceover (MP3/WAV) over a matching 30s/45s/60s/90s instrumental bed
+ * directly in the browser: ~2s intro swell, RMS speech ducking underneath narration, and a final 3s CTA swell.
+ */
+export async function blendVoiceoverAndBedInBrowser(
+  voiceBlob: Blob,
+  bedBlob: Blob,
+  targetDurationSeconds: number,
+): Promise<Blob> {
+  const { mixVoiceoverWithAutoDuckedBed } = await import("./audioDucking");
+  const ctx = new AudioContext();
+  try {
+    const [voiceBuf, bedBuf] = await Promise.all([
+      voiceBlob.arrayBuffer().then((buf) => ctx.decodeAudioData(buf)),
+      bedBlob.arrayBuffer().then((buf) => ctx.decodeAudioData(buf)),
+    ]);
+
+    const toMono = (audioBuffer: AudioBuffer): Float32Array => {
+      const length = audioBuffer.length;
+      const out = new Float32Array(length);
+      const count = audioBuffer.numberOfChannels;
+      for (let c = 0; c < count; c++) {
+        const ch = audioBuffer.getChannelData(c);
+        for (let i = 0; i < length; i++) out[i] += ch[i] / count;
+      }
+      return out;
+    };
+
+    const mixed = mixVoiceoverWithAutoDuckedBed(
+      { samples: toMono(voiceBuf), sampleRate: voiceBuf.sampleRate },
+      { samples: toMono(bedBuf), sampleRate: bedBuf.sampleRate },
+      {
+        targetDurationSeconds: Math.max(15, Math.min(90, targetDurationSeconds)),
+        introSeconds: 2.0,
+        ctaSwellSeconds: 3.0,
+        duckedBedGain: 0.22,
+      },
+    );
+    const bytes = new Uint8Array(mixed.wavBytes.byteLength);
+    bytes.set(mixed.wavBytes);
+    return new Blob([bytes.buffer], { type: "audio/wav" });
+  } finally {
+    await ctx.close();
+  }
+}
+

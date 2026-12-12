@@ -76,7 +76,7 @@ export function shareBody({ creation, handle, remixOf }: ShareView): string {
       )}</time>`;
   const lyrics = cleanLyricsForDisplay(creation.lyrics || '').trim();
 
-  return `<article class="share" data-creation="${e(creation.id)}">
+  return `<article class="share" data-creation="${e(creation.id)}" data-title="${e(creation.title)}" data-creator="${e(handle)}" data-genre="${e(creation.genre)}" data-kind="${e(creation.kind)}">
         <div class="share-art">
           <img src="${e(cover)}" width="600" height="600" alt="Cover art for ${e(creation.title)}">
         </div>
@@ -97,7 +97,7 @@ export function shareBody({ creation, handle, remixOf }: ShareView): string {
               : `Listening only. The creator has not given permission to remix, re-upload or reuse this ${noun}.`
           }</p>
           <div class="share-actions">
-            <button class="btn btn-secondary" type="button" data-copy-link>Copy link</button>
+            <a class="btn btn-secondary" href="${e(sharePath(creation))}" data-copy-link data-share-state="idle">Share</a>
             <a class="btn btn-primary" href="/studio">Make your own</a>
             <p class="share-status" role="status" data-share-status></p>
           </div>

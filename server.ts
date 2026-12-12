@@ -4,6 +4,7 @@ import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { CREATIVE_SYSTEM_INSTRUCTION, validateCreativeRequest } from './src/services/creativePolicy';
 import { GENRES, makeGenreSample, SampleGenre } from './src/utils/creativeAudio';
+import http from 'http';
 import path from 'path';
 import type { ViteDevServer } from 'vite';
 import { GoogleGenAI, Modality, Type } from '@google/genai';
@@ -23,13 +24,33 @@ import {
 } from './src/utils/lyricSplicer';
 import {
   type CreditBalance,
+  type CreditReservationOptions,
   issueRenderReceipt,
   reserveCredits,
   sendReserveFailure,
   useRenderReceipt,
 } from './src/server/credits';
+import {
+  buildPitchScriptPrompt,
+  composeLocalPitchDraft,
+  formatSpotDurationLabel,
+  getPitchTone,
+  isPitchToneId,
+  normalizeSpotDurationSeconds,
+  parseBulletPoints,
+  type SpotDurationSeconds,
+} from './src/utils/pitchWriter';
+import { decodePcmOrWav, mixVoiceoverWithAutoDuckedBed } from './src/utils/audioDucking';
+import {
+  buildPitchPromoPrompt,
+  getPitchStudioPreset,
+  isPitchStudioPresetId,
+  parseDialogueTurns,
+  resolveElevenLabsVoice,
+} from './src/utils/pitchStudio';
 
 import { resolveTrustProxy } from './src/server/trustProxy';
+import { registerStripeBillingRoutes } from './src/server/stripeBilling';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ quiet: true });
@@ -165,12 +186,26 @@ app.get('/api/health', async (_req, res) => {
 app.use(
   express.json({
     limit: '50mb',
-    // Inbound signed webhooks are verified against the exact bytes that were signed.
+    // Inbound signed webhooks (including Stripe Checkout webhooks) are verified against exact raw bytes.
     verify: (req, _res, buf) => {
-      if ((req as express.Request).url?.startsWith('/api/inbound/')) (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      const url = (req as express.Request).url || '';
+      if (url.startsWith('/api/inbound/') || url.startsWith('/api/stripe/webhook')) {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      }
     },
   })
 );
+
+const billingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: envNumber('BILLING_RATE_LIMIT') ?? 40,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    error: 'Too many billing checkout requests. Please wait a moment and try again.',
+    code: 'rate_limited',
+  },
+});
 
 app.use(
   createCatalogRouter({
@@ -182,6 +217,12 @@ app.use(
     maxCreationsPerCreator: envNumber('MAX_CREATIONS_PER_CREATOR'),
   })
 );
+
+registerStripeBillingRoutes(app, {
+  getContext: catalog.getContext,
+  originGuard: aiOriginGuard,
+  rateLimiter: billingLimiter,
+});
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -296,8 +337,13 @@ interface MeteredRequest {
   abandon(): Promise<void>;
 }
 
-async function reserveOrReply(req: express.Request, res: express.Response, action: CreditAction): Promise<MeteredRequest | null> {
-  const outcome = await reserveCredits(catalog.getContext, req, action);
+async function reserveOrReply(
+  req: express.Request,
+  res: express.Response,
+  action: CreditAction,
+  options?: CreditReservationOptions
+): Promise<MeteredRequest | null> {
+  const outcome = await reserveCredits(catalog.getContext, req, action, options);
   if (!('hold' in outcome)) {
     sendReserveFailure(res, outcome);
     return null;
@@ -329,12 +375,14 @@ function fallbackReason(): GenerationFallback['reason'] {
 async function synthesizeStudioFallbackTrack(
   ai: GoogleGenAI | null,
   promptText: string,
-  isClip: boolean
-): Promise<{ audioBase64: string; mimeType: string; rawText: string; fallback: GenerationFallback }> {
+  isClip: boolean,
+  durationSeconds?: SpotDurationSeconds
+): Promise<{ audioBase64: string; mimeType: string; rawText: string; durationSeconds: SpotDurationSeconds; fallback: GenerationFallback }> {
+  const targetSeconds: SpotDurationSeconds = durationSeconds ?? (isClip ? 30 : 60);
   const genre = detectGenreFromPrompt(promptText);
   const hash = Array.from(promptText || 'studio').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const variation = hash % 2;
-  const wavBlob = makeGenreSample(genre, variation);
+  const wavBlob = makeGenreSample(genre, variation, targetSeconds);
   const wavBuffer = Buffer.from(await wavBlob.arrayBuffer());
   const audioBase64 = wavBuffer.toString('base64');
 
@@ -366,11 +414,12 @@ async function synthesizeStudioFallbackTrack(
     lyricsText = `[Verse 1]\nTurn the studio lights up high tonight\nEvery chord and rhythm catching flight\n\n[Chorus]\nTell them we are ready for the stage\nWriting every note upon the page\nSing it out together, loud and clear\nThe sound we have been waiting for is here`;
   }
 
-  const rawText = `${lyricsText}\n\nMetadata: ${genre} · Built-in studio sketch (placeholder)`;
+  const rawText = `${lyricsText}\n\nMetadata: ${genre} · ${targetSeconds}s studio sketch (placeholder)`;
   return {
     audioBase64,
     mimeType: 'audio/wav',
     rawText,
+    durationSeconds: targetSeconds,
     // The client must never present this as the requested song: it is a procedural sketch.
     fallback: { audio: true, text: stockLyrics, reason: fallbackReason() },
   };
@@ -482,6 +531,349 @@ app.post('/api/lyric-options', aiOriginGuard, aiGenerationLimiter, async (req, r
   }
 });
 
+// Script-to-Pitch writer: turns product/app/restaurant bullet points into a timed 30s/45s/60s/90s spoken pitch.
+app.post('/api/pitch-script', aiOriginGuard, aiGenerationLimiter, async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'A JSON object body is required.', code: 'invalid_body' });
+  }
+  const bn = sanitizeText(req.body.brandName, 160, 'Studio Brand');
+  const rawBullets = Array.isArray(req.body.bulletPoints)
+    ? req.body.bulletPoints.map((item: unknown) => String(item ?? '')).join('\n')
+    : req.body.bulletPoints;
+  const bp = sanitizeText(rawBullets, 2400, '');
+  const cta = sanitizeText(req.body.callToAction, 240, '');
+  const aud = sanitizeText(req.body.targetAudience, 240, '');
+  if (!bn.ok || !bp.ok || !cta.ok || !aud.ok) {
+    return res.status(400).json({ error: 'Invalid Script-to-Pitch parameters.', code: 'invalid_input' });
+  }
+  const bullets = parseBulletPoints(bp.value);
+  if (bullets.length === 0) {
+    return res.status(400).json({ error: 'Add at least one bullet point about your product, app, or restaurant.', code: 'invalid_input' });
+  }
+  const safety = validateKindnessAndSafety(`${bn.value} ${bullets.join(' ')} ${cta.value} ${aud.value}`);
+  if (!safety.valid) {
+    return res.status(400).json({ error: safety.reason, code: 'unsafe_input' });
+  }
+  const toneId = isPitchToneId(req.body.tone) ? req.body.tone : 'punchy-app-pitch';
+  const presetId = isPitchStudioPresetId(req.body.preset) ? req.body.preset : null;
+  const durationSeconds = normalizeSpotDurationSeconds(req.body.durationSeconds);
+  const audioMode = req.body.audioMode === 'voiceover-jingle-bed' ? 'voiceover-jingle-bed' : 'voiceover-only';
+  const hostA = sanitizeText(req.body.hostAName, 40, 'Adam');
+  const hostB = sanitizeText(req.body.hostBName, 40, 'Bella');
+  if (!hostA.ok || !hostB.ok) {
+    return res.status(400).json({ error: 'Invalid host names.', code: 'invalid_input' });
+  }
+
+  if (!resolveServerApiKey()) {
+    return res.status(503).json({
+      error: 'AI Script-to-Pitch is not connected yet. Configure GEMINI_API_KEY on the server, or use the free instant draft builder.',
+      code: 'not_configured',
+    });
+  }
+
+  const meter = await reserveOrReply(req, res, 'lyrics');
+  if (!meter) return;
+  try {
+    const prompt = presetId
+      ? buildPitchPromoPrompt({
+          projectTitle: bn.value,
+          roughNotes: bullets,
+          presetId,
+          durationSeconds,
+          blendMusicBed: audioMode === 'voiceover-jingle-bed',
+          callToAction: cta.value,
+          hostAName: hostA.value,
+          hostBName: hostB.value,
+        })
+      : buildPitchScriptPrompt({
+          brandName: bn.value,
+          bulletPoints: bullets,
+          toneId,
+          durationSeconds,
+          audioMode,
+          callToAction: cta.value,
+          targetAudience: aud.value,
+        });
+    const response = await generateTextWithFallback(getAiClient(), prompt, {
+      systemInstruction: CREATIVE_SYSTEM_INSTRUCTION,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          headline: { type: Type.STRING },
+          script: { type: Type.STRING },
+          ctaLine: { type: Type.STRING },
+        },
+        required: ['headline', 'script', 'ctaLine'],
+      },
+    });
+    let parsed: { headline?: string; script?: string; ctaLine?: string } = {};
+    try {
+      parsed = JSON.parse(response.text || '{}');
+    } catch {
+      parsed = {};
+    }
+    const script = typeof parsed.script === 'string' ? parsed.script.trim() : '';
+    if (!script) {
+      return res.status(502).json({
+        error: 'The pitch writer returned an incomplete draft. Nothing was charged; please try again.',
+        code: 'incomplete_output',
+        ...(await meter.finish(false)),
+      });
+    }
+    res.json({
+      headline: typeof parsed.headline === 'string' && parsed.headline.trim() ? parsed.headline.trim() : `${bn.value} (${durationSeconds}s Pitch)`,
+      script,
+      ctaLine: typeof parsed.ctaLine === 'string' && parsed.ctaLine.trim() ? parsed.ctaLine.trim() : cta.value,
+      durationSeconds,
+      tone: toneId,
+      ...(presetId ? { preset: presetId } : {}),
+      audioMode,
+      ...(await meter.finish(true)),
+    });
+  } catch (error: unknown) {
+    console.warn('Pitch script warning:', getErrorMessage(error));
+    res.status(502).json({
+      error: 'The AI service could not write a pitch right now. Nothing was charged; please try again.',
+      code: 'provider_unavailable',
+      ...(await meter.finish(false).catch(() => ({}))),
+    });
+  } finally {
+    await meter.abandon();
+  }
+});
+
+// Pitch & Promo Studio MP3 Renderer (ElevenLabs /v1/text-to-speech & /v1/text-to-dialogue + optional auto-ducked bed)
+app.post('/api/render-pitch', aiOriginGuard, aiGenerationLimiter, async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'A JSON object body is required.', code: 'invalid_body' });
+  }
+  const pt = sanitizeText(req.body.projectTitle, 160, 'Studio Pitch');
+  const sc = sanitizeText(req.body.script, 4000, '');
+  const bg = sanitizeText(req.body.bedGenre, 80, 'Pop Band');
+  const ha = sanitizeText(req.body.hostAName, 40, 'Adam');
+  const hb = sanitizeText(req.body.hostBName, 40, 'Bella');
+  if (!pt.ok || !sc.ok || !bg.ok || !ha.ok || !hb.ok) {
+    return res.status(400).json({ error: 'Invalid pitch rendering parameters.', code: 'invalid_input' });
+  }
+  const cleanScript = sc.value.trim();
+  if (!cleanScript) {
+    return res.status(400).json({ error: 'Enter or polish a pitch script before rendering MP3.', code: 'empty_script' });
+  }
+  const safety = validateKindnessAndSafety(`${pt.value} ${cleanScript}`);
+  if (!safety.valid) {
+    return res.status(400).json({ error: safety.reason, code: 'unsafe_input' });
+  }
+
+  const presetId = isPitchStudioPresetId(req.body.preset) ? req.body.preset : 'founder-investor-pitch';
+  const preset = getPitchStudioPreset(presetId);
+  const durationSeconds = normalizeSpotDurationSeconds(req.body.durationSeconds);
+  const blendMusicBed = Boolean(req.body.blendMusicBed);
+  const resolvedBedGenre: SampleGenre = GENRES.includes(bg.value as SampleGenre)
+    ? (bg.value as SampleGenre)
+    : detectGenreFromPrompt(bg.value);
+
+  // Strict server-side voice allowlist (prevents untrusted path segments in ElevenLabs URLs)
+  const primaryVoice = resolveElevenLabsVoice(req.body.voiceKey, preset.defaultVoiceKey);
+  const secondVoice = resolveElevenLabsVoice(
+    req.body.secondVoiceKey,
+    preset.defaultSecondVoiceKey ?? 'bella'
+  );
+  const voiceLabel = preset.isTwoHost
+    ? `${ha.value} (${primaryVoice.name}) & ${hb.value} (${secondVoice.name})`
+    : primaryVoice.name;
+
+  const audioMode: 'voiceover-only' | 'voiceover-jingle-bed' = blendMusicBed
+    ? 'voiceover-jingle-bed'
+    : 'voiceover-only';
+
+  const elevenLabsKey = (process.env.ELEVENLABS_API_KEY || '').trim();
+  const buildBedBase64 = async (): Promise<string | undefined> => {
+    if (!blendMusicBed) return undefined;
+    const bedBlob = makeGenreSample(resolvedBedGenre, 0, durationSeconds);
+    return Buffer.from(await bedBlob.arrayBuffer()).toString('base64');
+  };
+
+  // When ELEVENLABS_API_KEY is unset, return the clean zero-credit demo + browser speech
+  // fallback immediately (after input validation & content safety) without requiring a credit reservation.
+  if (!elevenLabsKey) {
+    const bedAudioBase64 = await buildBedBase64();
+    const fallbackBlob = makeGenreSample(blendMusicBed ? resolvedBedGenre : 'Serenity', 0, durationSeconds);
+    const fallbackBase64 = Buffer.from(await fallbackBlob.arrayBuffer()).toString('base64');
+    return res.json({
+      title: `${pt.value} · ${durationSeconds}s ${preset.shortLabel}`,
+      script: cleanScript,
+      preset: presetId,
+      durationSeconds,
+      spotLength: formatSpotDurationLabel(durationSeconds),
+      voiceLabel,
+      provider: 'demo-fallback',
+      useBrowserSpeechPreview: true,
+      audioBase64: fallbackBase64,
+      mimeType: 'audio/wav',
+      blendMusicBed,
+      bedGenre: blendMusicBed ? resolvedBedGenre : undefined,
+      ...(bedAudioBase64 ? { bedAudioBase64, bedMimeType: 'audio/wav' } : {}),
+      fallback: {
+        audio: true,
+        text: false,
+        reason: 'not_configured',
+      } satisfies GenerationFallback,
+    });
+  }
+
+  const meter = await reserveOrReply(req, res, 'commercial', {
+    durationSeconds,
+    mode: audioMode,
+  });
+  if (!meter) return;
+
+  try {
+    let mp3Buffer: Buffer | null = null;
+    let usedEndpoint = preset.isTwoHost ? 'text-to-dialogue' : 'text-to-speech';
+
+    if (elevenLabsKey) {
+      if (preset.isTwoHost) {
+        const turns = parseDialogueTurns(cleanScript, ha.value, hb.value);
+        if (turns.length > 0) {
+          const dialogueRes = await fetch('https://api.elevenlabs.io/v1/text-to-dialogue?output_format=mp3_44100_128', {
+            method: 'POST',
+            headers: {
+              'xi-api-key': elevenLabsKey,
+              'Content-Type': 'application/json',
+              Accept: 'audio/mpeg',
+            },
+            body: JSON.stringify({
+              model_id: 'eleven_v3',
+              inputs: turns.map((turn) => ({
+                text: turn.text,
+                voice_id:
+                  turn.hostIndex === 0
+                    ? primaryVoice.elevenLabsVoiceId
+                    : secondVoice.elevenLabsVoiceId,
+              })),
+            }),
+            signal: AbortSignal.timeout(45_000),
+          });
+          if (dialogueRes.ok) {
+            mp3Buffer = Buffer.from(await dialogueRes.arrayBuffer());
+          } else {
+            console.warn(`ElevenLabs text-to-dialogue returned HTTP ${dialogueRes.status}; falling back to single-narrator TTS.`);
+          }
+        }
+      }
+
+      if (!mp3Buffer) {
+        usedEndpoint = 'text-to-speech';
+        const spokenText = preset.isTwoHost
+          ? cleanScript.replace(/^[A-Za-z][A-Za-z0-9 _-]{0,22}:\s*/gm, '')
+          : cleanScript;
+        const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(primaryVoice.elevenLabsVoiceId)}?output_format=mp3_44100_128`;
+        const ttsRes = await fetch(ttsUrl, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': elevenLabsKey,
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg',
+          },
+          body: JSON.stringify({
+            text: spokenText,
+            model_id: 'eleven_multilingual_v2',
+            voice_settings: {
+              stability: 0.48,
+              similarity_boost: 0.78,
+              style: 0.25,
+              use_speaker_boost: true,
+            },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (ttsRes.ok) {
+          mp3Buffer = Buffer.from(await ttsRes.arrayBuffer());
+        } else {
+          console.warn(`ElevenLabs text-to-speech returned HTTP ${ttsRes.status}.`);
+        }
+      }
+    }
+
+    const bedAudioBase64 = await buildBedBase64();
+
+    if (mp3Buffer && mp3Buffer.byteLength > 0) {
+      return res.json({
+        title: `${pt.value} · ${durationSeconds}s ${preset.shortLabel}`,
+        script: cleanScript,
+        preset: presetId,
+        durationSeconds,
+        spotLength: formatSpotDurationLabel(durationSeconds),
+        voiceLabel,
+        provider: 'elevenlabs',
+        endpoint: usedEndpoint,
+        audioBase64: mp3Buffer.toString('base64'),
+        mimeType: 'audio/mpeg',
+        blendMusicBed,
+        bedGenre: blendMusicBed ? resolvedBedGenre : undefined,
+        ...(bedAudioBase64 ? { bedAudioBase64, bedMimeType: 'audio/wav' } : {}),
+        duckingProfile: blendMusicBed
+          ? { introSwellSeconds: 2, duckLevel: 0.22, ctaSwellSeconds: 3 }
+          : undefined,
+        ...(await meter.finish(true, true)),
+      });
+    }
+
+    // Graceful demo / browser-speech fallback when ELEVENLABS_API_KEY is unset or unavailable.
+    // Never charges credits when real ElevenLabs rendering did not occur.
+    const fallbackBlob = makeGenreSample(blendMusicBed ? resolvedBedGenre : 'Serenity', 0, durationSeconds);
+    const fallbackBase64 = Buffer.from(await fallbackBlob.arrayBuffer()).toString('base64');
+    return res.json({
+      title: `${pt.value} · ${durationSeconds}s ${preset.shortLabel}`,
+      script: cleanScript,
+      preset: presetId,
+      durationSeconds,
+      spotLength: formatSpotDurationLabel(durationSeconds),
+      voiceLabel,
+      provider: 'demo-fallback',
+      useBrowserSpeechPreview: true,
+      audioBase64: fallbackBase64,
+      mimeType: 'audio/wav',
+      blendMusicBed,
+      bedGenre: blendMusicBed ? resolvedBedGenre : undefined,
+      ...(bedAudioBase64 ? { bedAudioBase64, bedMimeType: 'audio/wav' } : {}),
+      fallback: {
+        audio: true,
+        text: false,
+        reason: elevenLabsKey ? 'provider_unavailable' : 'not_configured',
+      } satisfies GenerationFallback,
+      ...(await meter.finish(false)),
+    });
+  } catch (error: unknown) {
+    console.warn('Pitch MP3 rendering fallback triggered:', getErrorMessage(error));
+    const fallbackBlob = makeGenreSample(blendMusicBed ? resolvedBedGenre : 'Serenity', 0, durationSeconds);
+    const fallbackBase64 = Buffer.from(await fallbackBlob.arrayBuffer()).toString('base64');
+    return res.json({
+      title: `${pt.value} · ${durationSeconds}s ${preset.shortLabel}`,
+      script: cleanScript,
+      preset: presetId,
+      durationSeconds,
+      spotLength: formatSpotDurationLabel(durationSeconds),
+      voiceLabel,
+      provider: 'demo-fallback',
+      useBrowserSpeechPreview: true,
+      audioBase64: fallbackBase64,
+      mimeType: 'audio/wav',
+      blendMusicBed,
+      bedGenre: blendMusicBed ? resolvedBedGenre : undefined,
+      fallback: {
+        audio: true,
+        text: false,
+        reason: elevenLabsKey ? 'provider_unavailable' : 'not_configured',
+      } satisfies GenerationFallback,
+      ...(await meter.finish(false)),
+    });
+  } finally {
+    await meter.abandon();
+  }
+});
+
 // 1. Generate Song Title
 app.post('/api/generate-title', aiOriginGuard, aiGenerationLimiter, async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -579,10 +971,19 @@ app.post('/api/generate-music', aiOriginGuard, aiGenerationLimiter, async (req, 
     return res.status(400).json({ error: imgCheck.error, code: 'invalid_images' });
   }
   const promptText = pt.value;
-  const isClip = Boolean(req.body.isClip);
+  const durationSeconds: SpotDurationSeconds =
+    req.body.durationSeconds !== undefined
+      ? normalizeSpotDurationSeconds(req.body.durationSeconds)
+      : req.body.isClip
+        ? 30
+        : 60;
+  const isClip = durationSeconds === 30;
   const images = imgCheck.value;
 
-  const meter = await reserveOrReply(req, res, isClip ? 'clip' : 'song');
+  const meter = await reserveOrReply(req, res, isClip ? 'clip' : 'song', {
+    durationSeconds,
+    mode: 'custom-song',
+  });
   if (!meter) return;
   let ai: GoogleGenAI | null = null;
   try {
@@ -657,17 +1058,18 @@ app.post('/api/generate-music', aiOriginGuard, aiGenerationLimiter, async (req, 
         audioBase64: audioAccumulator,
         mimeType,
         rawText: textAccumulator,
+        durationSeconds,
         ...(await meter.finish(true, true)),
       });
     }
 
     // A placeholder sketch is not what was asked for, so it is never charged.
-    const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip);
+    const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip, durationSeconds);
     return res.json({ ...fallback, ...(await meter.finish(false)) });
   } catch (error: unknown) {
     console.warn('Music generation fell back to studio synthesizer:', getErrorMessage(error));
     try {
-      const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip);
+      const fallback = await synthesizeStudioFallbackTrack(ai, promptText, isClip, durationSeconds);
       return res.json({ ...fallback, ...(await meter.finish(false)) });
     } catch (innerErr: unknown) {
       console.error('Fallback music synthesis error:', getErrorMessage(innerErr));
@@ -875,114 +1277,171 @@ Return JSON with:
   }
 });
 
-// 5. Generate Craft Radio/Video Commercial (Authentic Ad Copy + Voiceover)
+// 5. Generate Commercial Voiceover (Mode 1: Pure Speech | Mode 2: Voiceover + Auto-Ducked Jingle Bed)
 app.post('/api/generate-commercial', aiOriginGuard, aiGenerationLimiter, async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     return res.status(400).json({ error: 'A JSON object body is required.', code: 'invalid_body' });
   }
   const bn = sanitizeText(req.body.brandName, 200, 'Studio Partner');
-  const ps = sanitizeText(req.body.productOrService, 1000, 'Creative Audio Production');
+  const ps = sanitizeText(req.body.productOrService, 1500, 'Creative Audio Production');
   const ta = sanitizeText(req.body.targetAudience, 400, 'Music & Podcast Fans');
   const at = sanitizeText(req.body.adTone, 200, 'Warm & Uplifting');
   const cta = sanitizeText(req.body.callToAction, 300, 'Visit our studio today');
   const sl = sanitizeText(req.body.spotLength, 20, '30s');
   const vn = sanitizeText(req.body.voiceName, 40, 'Fenrir');
-  if (!bn.ok || !ps.ok || !ta.ok || !at.ok || !cta.ok || !sl.ok || !vn.ok) {
+  const cs = sanitizeText(req.body.customScript, 4000, '');
+  const bg = sanitizeText(req.body.bedGenre, 80, 'Pop Band');
+  const rawBullets = Array.isArray(req.body.bulletPoints)
+    ? req.body.bulletPoints.map((item: unknown) => String(item ?? '')).join('\n')
+    : req.body.bulletPoints ?? '';
+  const bp = sanitizeText(rawBullets, 2400, '');
+  if (!bn.ok || !ps.ok || !ta.ok || !at.ok || !cta.ok || !sl.ok || !vn.ok || !cs.ok || !bg.ok || !bp.ok) {
     return res.status(400).json({ error: 'Invalid commercial parameters.', code: 'invalid_input' });
   }
   if (!VOICE_NAME_PATTERN.test(vn.value)) {
     return res.status(400).json({ error: 'Invalid narrator voice identifier.', code: 'invalid_voice' });
   }
+  const safety = validateKindnessAndSafety(`${bn.value} ${ps.value} ${cs.value} ${bp.value} ${cta.value}`);
+  if (!safety.valid) {
+    return res.status(400).json({ error: safety.reason, code: 'unsafe_input' });
+  }
+
   const brandName = bn.value;
   const productOrService = ps.value;
   const targetAudience = ta.value;
-  const adTone = at.value;
+  const pitchToneId = isPitchToneId(req.body.pitchTone) ? req.body.pitchTone : undefined;
+  const toneOption = pitchToneId ? getPitchTone(pitchToneId) : null;
+  const adTone = toneOption ? toneOption.label : at.value;
   const callToAction = cta.value;
-  const spotLength = sl.value;
+  const durationSeconds = normalizeSpotDurationSeconds(req.body.durationSeconds ?? sl.value);
+  const spotLength = formatSpotDurationLabel(durationSeconds);
   const voiceName = vn.value;
+  const audioMode: 'voiceover-only' | 'voiceover-jingle-bed' =
+    req.body.audioMode === 'voiceover-only' ? 'voiceover-only' : 'voiceover-jingle-bed';
+  const resolvedBedGenre: SampleGenre = GENRES.includes(bg.value as SampleGenre)
+    ? (bg.value as SampleGenre)
+    : detectGenreFromPrompt(bg.value);
+  const customScript = cs.value;
+  const bulletPoints = parseBulletPoints(bp.value);
 
-  const meter = await reserveOrReply(req, res, 'commercial');
+  const meter = await reserveOrReply(req, res, 'commercial', {
+    durationSeconds,
+    mode: audioMode,
+  });
   if (!meter) return;
   try {
     const ai = getAiClient();
+    const isPureSpeech = audioMode === 'voiceover-only';
 
-    const adPrompt = `You are an award-winning radio & broadcast advertising creative director.
-Craft an authentic, high-craft ${spotLength} radio & audio commercial for:
+    let parsed: any = {};
+    let copyIsPlaceholder = false;
+
+    if (customScript) {
+      const third = Math.round(durationSeconds / 3);
+      parsed = {
+        campaignTitle: `${brandName} · ${spotLength} ${isPureSpeech ? 'Voiceover Pitch' : 'Auto-Ducked Spot'}`,
+        tagline: callToAction || `${brandName} — Built for You`,
+        voiceoverScript: customScript,
+        sonicDirection: isPureSpeech
+          ? 'Mode 1 · Pure Speech (Zero background music, crisp broadcast vocal chain)'
+          : `Mode 2 · ${resolvedBedGenre} jingle bed — 2s intro swell, auto-ducked beneath narration, final 3s CTA swell`,
+        storyboardFrames: [
+          { timeRange: `0:00-0:${String(Math.min(third, 59)).padStart(2, '0')}`, visual: `Opening hook for ${brandName}`, audioCue: isPureSpeech ? 'Crisp unaccompanied vocal hook' : `${resolvedBedGenre} intro swell -> duck under voice` },
+          { timeRange: `0:${String(Math.min(third, 59)).padStart(2, '0')}-0:${String(Math.min(durationSeconds - 3, 59)).padStart(2, '0')}`, visual: `Core proof points for ${brandName}`, audioCue: isPureSpeech ? 'Clean spoken cadence' : 'Bed smoothly ducked (-16 dB) under narration' },
+          { timeRange: `Final 3s`, visual: `${callToAction} end card`, audioCue: isPureSpeech ? 'Direct spoken close' : 'Final 3-second music CTA swell & button' },
+        ],
+        complianceNotes: 'PG Family-Safe Broadcast Verified.',
+      };
+    } else {
+      const adPrompt = `You are an award-winning radio & broadcast advertising creative director.
+Craft an authentic, high-craft ${spotLength} (${durationSeconds}-second) audio commercial for:
 Brand/Project: "${brandName}"
 Offering: "${productOrService}"
+${bulletPoints.length > 0 ? `Key Bullet Points:\n${bulletPoints.map((b, i) => `${i + 1}. """${b}"""`).join('\n')}` : ''}
 Target Audience: "${targetAudience}"
 Creative Tone: "${adTone}"
+Audio Mode: ${isPureSpeech ? 'Pure Speech Faceless Voiceover with ZERO background music.' : `Voiceover paired with an auto-ducked ${resolvedBedGenre} jingle bed (2s intro swell, ducked beneath narration, final 3s CTA swell).`}
 Call to Action: "${callToAction}"
 
 Strict Advertising Standards:
 1. No fake celebrity impersonation or deceptive claims.
 2. Family-safe (PG / General Audience) broadcast standards, zero offensive or disparaging language.
-3. Clear storytelling arc: Attention Hook -> Authentic Benefit -> Memorable Sonic Tagline -> Call to Action.
+3. Clear storytelling arc: Attention Hook -> Authentic Benefit -> Memorable Closer -> Call to Action.
 
 Return JSON with:
 - campaignTitle: title of the commercial spot
 - tagline: memorable slogan
-- voiceoverScript: the exact spoken script for the narrator (natural pacing for a ${spotLength} spot)
-- sonicDirection: musical bed and sound design cues
+- voiceoverScript: the exact spoken script for the narrator (natural pacing for a ${durationSeconds}-second spot)
+- sonicDirection: audio direction notes
 - storyboardFrames: array of 3 visual scenes ({ timeRange, visual, audioCue })
 - complianceNotes: brief confirmation of PG safety, truth-in-advertising, and no-impersonation compliance.`;
 
-    let parsed: any = {};
-    let copyIsPlaceholder = false;
-    try {
-      const copyResponse = await generateTextWithFallback(ai, adPrompt, {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            campaignTitle: { type: Type.STRING },
-            tagline: { type: Type.STRING },
-            voiceoverScript: { type: Type.STRING },
-            sonicDirection: { type: Type.STRING },
-            storyboardFrames: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  timeRange: { type: Type.STRING },
-                  visual: { type: Type.STRING },
-                  audioCue: { type: Type.STRING },
+      try {
+        const copyResponse = await generateTextWithFallback(ai, adPrompt, {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              campaignTitle: { type: Type.STRING },
+              tagline: { type: Type.STRING },
+              voiceoverScript: { type: Type.STRING },
+              sonicDirection: { type: Type.STRING },
+              storyboardFrames: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    timeRange: { type: Type.STRING },
+                    visual: { type: Type.STRING },
+                    audioCue: { type: Type.STRING },
+                  },
+                  required: ['timeRange', 'visual', 'audioCue'],
                 },
-                required: ['timeRange', 'visual', 'audioCue'],
               },
+              complianceNotes: { type: Type.STRING },
             },
-            complianceNotes: { type: Type.STRING },
+            required: [
+              'campaignTitle',
+              'tagline',
+              'voiceoverScript',
+              'sonicDirection',
+              'storyboardFrames',
+              'complianceNotes',
+            ],
           },
-          required: [
-            'campaignTitle',
-            'tagline',
-            'voiceoverScript',
-            'sonicDirection',
-            'storyboardFrames',
-            'complianceNotes',
+        });
+        parsed = JSON.parse(copyResponse.text || '{}');
+      } catch (error: unknown) {
+        console.warn('Commercial copy generation fallback triggered:', getErrorMessage(error));
+        copyIsPlaceholder = true;
+        const draftedScript = composeLocalPitchDraft({
+          brandName,
+          bulletPoints: bulletPoints.length > 0 ? bulletPoints : productOrService,
+          toneId: pitchToneId ?? 'punchy-app-pitch',
+          durationSeconds,
+          audioMode,
+          callToAction,
+          targetAudience,
+        });
+        parsed = {
+          campaignTitle: `${brandName} · ${spotLength} Spotlight`,
+          tagline: `${brandName} — Crafted for You`,
+          voiceoverScript: draftedScript,
+          sonicDirection: isPureSpeech
+            ? 'Mode 1 · Pure Speech (Zero background music)'
+            : `Mode 2 · Auto-ducked ${resolvedBedGenre} bed with final 3s CTA swell`,
+          storyboardFrames: [
+            { timeRange: '0:00-0:10', visual: `Opening shot of ${brandName}`, audioCue: isPureSpeech ? 'Clean vocal opener' : 'Intro swell -> voice duck' },
+            { timeRange: '0:10-0:25', visual: `Highlighting ${productOrService}`, audioCue: isPureSpeech ? 'Pure spoken delivery' : 'Auto-ducked jingle bed' },
+            { timeRange: 'Final 3s', visual: `${callToAction} title card`, audioCue: isPureSpeech ? 'Crisp CTA sign-off' : 'Final 3s CTA swell' },
           ],
-        },
-      });
-      parsed = JSON.parse(copyResponse.text || '{}');
-    } catch (error: unknown) {
-      console.warn('Commercial copy generation fallback triggered:', getErrorMessage(error));
-      copyIsPlaceholder = true;
-      parsed = {
-        campaignTitle: `${brandName} Spotlight`,
-        tagline: `${brandName} — Crafted for You`,
-        voiceoverScript: `Discover ${brandName}. ${productOrService}. Built for ${targetAudience}. ${callToAction}!`,
-        sonicDirection: `${adTone} acoustic and synth bed`,
-        storyboardFrames: [
-          { timeRange: '0:00-0:10', visual: `Opening shot of ${brandName}`, audioCue: 'Upbeat studio chime' },
-          { timeRange: '0:10-0:20', visual: `Highlighting ${productOrService}`, audioCue: 'Warm rhythm bed' },
-          { timeRange: '0:20-0:30', visual: `${callToAction} title card`, audioCue: 'Resolved sonic logo' },
-        ],
-        complianceNotes: 'PG Family-Safe Broadcast Verified.',
-      };
+          complianceNotes: 'PG Family-Safe Broadcast Verified.',
+        };
+      }
     }
 
-    let audioBase64: string | null = null;
-    let mimeType = 'audio/wav';
+    let voiceAudioBase64: string | null = null;
+    let voiceMimeType = 'audio/wav';
     const ttsModels = Array.from(
       new Set([process.env.TTS_MODEL, MODELS.TTS_DEFAULT, ...MODELS.TTS_FALLBACKS].filter(Boolean) as string[])
     );
@@ -1012,8 +1471,8 @@ Return JSON with:
         });
         const inline = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData;
         if (inline?.data) {
-          audioBase64 = inline.data;
-          mimeType = inline.mimeType || 'audio/wav';
+          voiceAudioBase64 = inline.data;
+          voiceMimeType = inline.mimeType || 'audio/wav';
           break;
         }
       } catch (ttsErr: unknown) {
@@ -1021,12 +1480,34 @@ Return JSON with:
       }
     }
 
-    const voiceIsPlaceholder = !audioBase64;
-    if (!audioBase64) {
-      const wavBlob = makeGenreSample('Pop Band', 0);
-      audioBase64 = Buffer.from(await wavBlob.arrayBuffer()).toString('base64');
-      mimeType = 'audio/wav';
+    const voiceIsPlaceholder = !voiceAudioBase64;
+    let finalAudioBase64 = voiceAudioBase64;
+    let finalMimeType = voiceMimeType;
+    let duckingProfile: ReturnType<typeof mixVoiceoverWithAutoDuckedBed>['profile'] | undefined;
+
+    if (audioMode === 'voiceover-jingle-bed' && voiceAudioBase64) {
+      // Mode 2: pair spoken pitch with a duration-locked instrumental bed and auto-duck beneath narration,
+      // swelling on the intro and final 3-second CTA.
+      const variation = Array.from(brandName).reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 2;
+      const bedBlob = makeGenreSample(resolvedBedGenre, variation, durationSeconds);
+      const bedBytes = new Uint8Array(await bedBlob.arrayBuffer());
+      const voiceBytes = new Uint8Array(Buffer.from(voiceAudioBase64, 'base64'));
+      const decodedVoice = decodePcmOrWav(voiceBytes, voiceMimeType);
+      const decodedBed = decodePcmOrWav(bedBytes, 'audio/wav');
+      const mixed = mixVoiceoverWithAutoDuckedBed(decodedVoice, decodedBed, {
+        targetDurationSeconds: durationSeconds,
+        introSeconds: 2.0,
+        ctaSwellSeconds: 3.0,
+      });
+      finalAudioBase64 = Buffer.from(mixed.wavBytes).toString('base64');
+      finalMimeType = 'audio/wav';
+      duckingProfile = mixed.profile;
+    } else if (!finalAudioBase64) {
+      const bedBlob = makeGenreSample(isPureSpeech ? 'Serenity' : resolvedBedGenre, 0, durationSeconds);
+      finalAudioBase64 = Buffer.from(await bedBlob.arrayBuffer()).toString('base64');
+      finalMimeType = 'audio/wav';
     }
+
     const fallback: GenerationFallback | undefined =
       voiceIsPlaceholder || copyIsPlaceholder
         ? { audio: voiceIsPlaceholder, text: copyIsPlaceholder, reason: fallbackReason() }
@@ -1034,26 +1515,49 @@ Return JSON with:
 
     res.json({
       ...parsed,
-      audioBase64,
-      mimeType,
+      audioMode,
+      durationSeconds,
+      spotLength,
+      bedGenre: isPureSpeech ? undefined : resolvedBedGenre,
+      ...(duckingProfile ? { duckingProfile } : {}),
+      audioBase64: finalAudioBase64,
+      mimeType: finalMimeType,
       ...(fallback ? { fallback } : {}),
       // Charged only when both the copy and the voiceover are real.
       ...(await meter.finish(!fallback, true)),
     });
   } catch (error: unknown) {
     console.warn('Commercial synthesis fallback triggered:', getErrorMessage(error));
-    const wavBlob = makeGenreSample('Pop Band', 0);
+    const isPureSpeech = audioMode === 'voiceover-only';
+    const wavBlob = makeGenreSample(isPureSpeech ? 'Serenity' : resolvedBedGenre, 0, durationSeconds);
     const audioBase64 = Buffer.from(await wavBlob.arrayBuffer()).toString('base64');
+    const draftedScript =
+      customScript ||
+      composeLocalPitchDraft({
+        brandName,
+        bulletPoints: bulletPoints.length > 0 ? bulletPoints : productOrService,
+        toneId: pitchToneId ?? 'punchy-app-pitch',
+        durationSeconds,
+        audioMode,
+        callToAction,
+        targetAudience,
+      });
     res.json({
-      campaignTitle: `${brandName} Broadcast Spot`,
+      campaignTitle: `${brandName} · ${spotLength} Broadcast Spot`,
       tagline: `${brandName} — Crafted for You`,
-      voiceoverScript: `${brandName}: ${productOrService}. ${callToAction}!`,
-      sonicDirection: `${adTone} studio bed`,
+      voiceoverScript: draftedScript,
+      sonicDirection: isPureSpeech
+        ? 'Mode 1 · Pure Speech (Zero background music)'
+        : `Mode 2 · Auto-ducked ${resolvedBedGenre} bed with final 3s CTA swell`,
       storyboardFrames: [],
       complianceNotes: 'PG Broadcast Verified',
+      audioMode,
+      durationSeconds,
+      spotLength,
+      bedGenre: isPureSpeech ? undefined : resolvedBedGenre,
       audioBase64,
       mimeType: 'audio/wav',
-      fallback: { audio: true, text: true, reason: fallbackReason() } satisfies GenerationFallback,
+      fallback: { audio: true, text: !customScript, reason: fallbackReason() } satisfies GenerationFallback,
       ...(await meter.finish(false)),
     });
   } finally {
@@ -1066,16 +1570,28 @@ app.use(['/api', '/feeds'], catalogErrorHandler);
 
 async function startServer() {
   const distPath = path.join(process.cwd(), 'dist');
+  const server = http.createServer(app);
   let vite: ViteDevServer | undefined;
   if (process.env.NODE_ENV !== 'production') {
     // Vite is a development dependency: it is not installed in the production image, so it is
     // loaded only here. Pages are served by our own routes in both modes (appType: 'custom').
+    // Attach Vite's WebSocket to the Express HTTP server so it shares PORT rather than binding
+    // standalone port 24678 (which is unreachable behind reverse proxies and causes
+    // "@vite/client: WebSocket closed without opened.").
     const { createServer: createViteServer } = await import('vite');
     vite = await createViteServer({
-      server: { middlewareMode: true, ...(process.argv.includes('--strictPort') ? { hmr: false } : {}) },
+      server: {
+        middlewareMode: true,
+        hmr: process.argv.includes('--strictPort') ? false : { server },
+        ...(process.env.DISABLE_HMR === 'true' ? { watch: null } : {}),
+      },
       appType: 'custom',
     });
   }
+
+  // Serve single-threaded @ffmpeg/core WASM assets from same-origin /ffmpeg for zero-CDN client muxing.
+  const ffmpegCoreDir = path.join(process.cwd(), 'node_modules/@ffmpeg/core/dist/esm');
+  app.use('/ffmpeg', express.static(ffmpegCoreDir, { maxAge: '7d', immutable: true }));
 
   // Pages: landing, pricing, legal, the studio and showcase apps, and /s/:id share pages.
   const renderer = createPageRenderer({ root: process.cwd(), distDir: distPath, vite });
@@ -1089,12 +1605,13 @@ async function startServer() {
   }
   app.use(createNotFoundHandler(renderer));
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Tell Them Studio server listening on 0.0.0.0:${PORT} (${process.env.NODE_ENV || 'development'} mode)`);
   });
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}. Shutting down Tell Them Studio gracefully...`);
+    void vite?.close().catch(() => {});
     server.close(() => {
       console.log('HTTP server closed.');
       process.exit(0);

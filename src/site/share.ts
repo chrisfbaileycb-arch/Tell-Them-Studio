@@ -1,24 +1,56 @@
 /**
- * Share page (/s/:id) enhancements: copy the link, and report a track. The page itself is
- * rendered by the server, so listening and reading work without this script.
+ * Share page (/s/:id) enhancements: Web Share API + clipboard fallback, and report a track.
+ * The page itself is rendered by the server, so listening and reading work without this script.
  */
 import './main';
+import { isPlainPrimaryClick, shareFeedbackLabel, shareTrack } from '../utils/shareUtils';
 
 const status = document.querySelector<HTMLElement>('[data-share-status]');
 const say = (text: string) => {
   if (status) status.textContent = text;
 };
 
-document.querySelector<HTMLButtonElement>('[data-copy-link]')?.addEventListener('click', async () => {
-  const url = window.location.href.split('#')[0];
-  try {
-    await navigator.clipboard.writeText(url);
-    say('Link copied. Paste it anywhere to share this.');
-  } catch {
-    // Clipboard access can be blocked; show the address so it can be copied by hand.
-    say(`Copy this link: ${url}`);
-  }
-});
+const article = document.querySelector<HTMLElement>('article.share[data-creation]');
+const shareControl = document.querySelector<HTMLElement>('[data-copy-link]');
+if (shareControl) {
+  const defaultLabel = shareControl.textContent?.trim() || 'Share';
+  let resetTimer: number | null = null;
+
+  shareControl.addEventListener('click', async (event) => {
+    if (shareControl.tagName === 'A' && !isPlainPrimaryClick(event as MouseEvent)) {
+      return;
+    }
+    event.preventDefault();
+
+    const url = window.location.href.split('#')[0];
+    const outcome = await shareTrack({
+      id: article?.dataset.creation || '',
+      title: article?.dataset.title || document.title,
+      creatorHandle: article?.dataset.creator || undefined,
+      genre: article?.dataset.genre || undefined,
+      kind: article?.dataset.kind || undefined,
+      url,
+    });
+
+    if (outcome === 'cancelled') {
+      return;
+    }
+    const label = shareFeedbackLabel(outcome);
+    if (outcome === 'shared' || outcome === 'copied') {
+      shareControl.dataset.shareState = outcome;
+      shareControl.textContent = `✓ ${label}`;
+      say(outcome === 'shared' ? 'Shared!' : 'Link copied! Paste it anywhere to share this.');
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        shareControl.dataset.shareState = 'idle';
+        shareControl.textContent = defaultLabel;
+        resetTimer = null;
+      }, 2600);
+    } else {
+      say(`Copy this link: ${url}`);
+    }
+  });
+}
 
 const reportForm = document.querySelector<HTMLFormElement>('[data-report]');
 if (reportForm) {

@@ -100,8 +100,16 @@ export const generateCoverArt = async (
 export const requestMusicGeneration = async (params: {
   promptText: string;
   isClip: boolean;
+  durationSeconds?: 30 | 45 | 60 | 90;
   images: { data: string; mimeType: string }[];
-}): Promise<{ audioBase64: string; mimeType: string; rawText: string; fallback?: GenerationFallback; renderId?: string }> => {
+}): Promise<{
+  audioBase64: string;
+  mimeType: string;
+  rawText: string;
+  durationSeconds?: 30 | 45 | 60 | 90;
+  fallback?: GenerationFallback;
+  renderId?: string;
+}> => {
   const res = await fetch('/api/generate-music', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -135,8 +143,14 @@ export const requestCommercialGeneration = async (params: {
   targetAudience: string;
   adTone: string;
   callToAction: string;
-  spotLength: '30s' | '60s';
+  spotLength: '30s' | '45s' | '60s' | '90s';
+  durationSeconds?: 30 | 45 | 60 | 90;
   voiceName: string;
+  audioMode?: 'voiceover-only' | 'voiceover-jingle-bed';
+  pitchTone?: 'punchy-app-pitch' | 'warm-food-review' | 'direct-response-ad' | 'calm-walkthrough';
+  bulletPoints?: string | string[];
+  customScript?: string;
+  bedGenre?: string;
 }) => {
   const res = await fetch('/api/generate-commercial', {
     method: 'POST',
@@ -144,6 +158,75 @@ export const requestCommercialGeneration = async (params: {
     body: JSON.stringify(params),
   });
   return readMetered<any>(res, 'Commercial generation failed');
+};
+
+/** One metered request (1 credit) for a timed 30s/45s/60s/90s Script-to-Pitch or Pitch & Promo script draft. */
+export const requestPitchScript = async (params: {
+  brandName: string;
+  bulletPoints: string | string[];
+  tone?: 'punchy-app-pitch' | 'warm-food-review' | 'direct-response-ad' | 'calm-walkthrough';
+  preset?: 'founder-investor-pitch' | 'two-host-breakdown' | 'restaurant-walkthrough' | 'app-store-description';
+  durationSeconds: 30 | 45 | 60 | 90;
+  audioMode: 'voiceover-only' | 'voiceover-jingle-bed';
+  callToAction?: string;
+  targetAudience?: string;
+  hostAName?: string;
+  hostBName?: string;
+}): Promise<{
+  headline: string;
+  script: string;
+  ctaLine: string;
+  durationSeconds: 30 | 45 | 60 | 90;
+  tone: string;
+  preset?: string;
+  audioMode: string;
+}> => {
+  const res = await fetch('/api/pitch-script', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return readMetered(res, 'Script-to-Pitch generation failed');
+};
+
+/** Renders a timed 30s/45s/60s/90s Pitch & Promo MP3 via ElevenLabs (or clean demo fallback when unconfigured). */
+export const requestRenderPitch = async (params: {
+  projectTitle: string;
+  script: string;
+  preset: 'founder-investor-pitch' | 'two-host-breakdown' | 'restaurant-walkthrough' | 'app-store-description';
+  durationSeconds: 30 | 45 | 60 | 90;
+  voiceKey: string;
+  secondVoiceKey?: string;
+  hostAName?: string;
+  hostBName?: string;
+  blendMusicBed: boolean;
+  bedGenre?: string;
+}): Promise<{
+  title: string;
+  script: string;
+  preset: string;
+  durationSeconds: 30 | 45 | 60 | 90;
+  spotLength: '30s' | '45s' | '60s' | '90s';
+  voiceLabel: string;
+  provider: 'elevenlabs' | 'demo-fallback';
+  endpoint?: string;
+  useBrowserSpeechPreview?: boolean;
+  audioBase64: string;
+  mimeType: string;
+  blendMusicBed: boolean;
+  bedGenre?: string;
+  bedAudioBase64?: string;
+  bedMimeType?: string;
+  duckingProfile?: { introSwellSeconds: number; duckLevel: number; ctaSwellSeconds: number };
+  fallback?: GenerationFallback;
+  renderId?: string;
+}> => {
+  const res = await fetch('/api/render-pitch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return readMetered(res, 'Pitch MP3 rendering failed');
 };
 
 /** One metered request (1 credit) for three spliceable lyric options. */

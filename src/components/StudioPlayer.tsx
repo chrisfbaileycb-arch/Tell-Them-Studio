@@ -1,8 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
+import { ShareTrackLink } from './ShareTrackLink';
+
+export interface StudioPlayerShareMeta {
+  id: string;
+  creatorHandle?: string;
+  genre?: string;
+  kind?: string;
+}
 
 const clock = (seconds: number) => Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}` : '0:00';
-export function StudioPlayer({ src, title }: { src: string; title: string }) {
+export function StudioPlayer({
+  src,
+  title,
+  shareTrack,
+}: {
+  src: string;
+  title: string;
+  shareTrack?: StudioPlayerShareMeta;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [wave, setWave] = useState<number[]>([]);
@@ -54,15 +70,36 @@ export function StudioPlayer({ src, title }: { src: string; title: string }) {
     const observer = new ResizeObserver(paint); observer.observe(el);
     return () => observer.disconnect();
   }, [wave, position, duration]);
+  const shareControl = shareTrack ? (
+    <ShareTrackLink
+      track={{
+        id: shareTrack.id,
+        title,
+        creatorHandle: shareTrack.creatorHandle,
+        genre: shareTrack.genre,
+        kind: shareTrack.kind,
+      }}
+      variant="dark"
+      compact
+      testId="studio-player-share-link"
+    />
+  ) : null;
   return <div className="studio-player">
     <audio ref={audio} src={src} controls={!wave.length} aria-label={`Play ${title}`} preload="metadata"
       onLoadedMetadata={e => setDuration(e.currentTarget.duration)} onDurationChange={e => setDuration(e.currentTarget.duration)}
       onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
       onPlay={e => { setPlaying(true); document.querySelectorAll('audio').forEach(a => { if (a !== e.currentTarget) a.pause(); }); }}
       onError={() => setError('This audio could not be loaded. Try another studio track.')} />
-    {wave.length > 0 && <div className="studio-wave-player"><button className="studio-play" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onClick={async () => { const el = audio.current; if (!el) return; try { if (el.paused) await el.play(); else el.pause(); setError(''); } catch { setError('Playback could not start. Try again.'); } }}>{playing ? <Pause size={23} fill="currentColor" /> : <Play size={23} fill="currentColor" />}</button>
-      <div className="studio-waveform"><canvas ref={canvas} aria-hidden="true" /><input aria-label={`Seek ${title}`} type="range" min="0" max={Number.isFinite(duration) ? duration : 0} step="0.1" value={position} disabled={!duration} onChange={e => { if (audio.current) audio.current.currentTime = Number(e.target.value); setPosition(Number(e.target.value)); }} /></div>
-      <span className="studio-time">{clock(position)} / {clock(duration)}</span></div>}
+    {wave.length > 0 ? (
+      <div className="studio-wave-player">
+        <button className="studio-play" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onClick={async () => { const el = audio.current; if (!el) return; try { if (el.paused) await el.play(); else el.pause(); setError(''); } catch { setError('Playback could not start. Try again.'); } }}>{playing ? <Pause size={23} fill="currentColor" /> : <Play size={23} fill="currentColor" />}</button>
+        <div className="studio-waveform"><canvas ref={canvas} aria-hidden="true" /><input aria-label={`Seek ${title}`} type="range" min="0" max={Number.isFinite(duration) ? duration : 0} step="0.1" value={position} disabled={!duration} onChange={e => { if (audio.current) audio.current.currentTime = Number(e.target.value); setPosition(Number(e.target.value)); }} /></div>
+        <span className="studio-time">{clock(position)} / {clock(duration)}</span>
+        {shareControl}
+      </div>
+    ) : shareControl ? (
+      <div className="mt-2 flex justify-end">{shareControl}</div>
+    ) : null}
     {error && <p role="status" className="studio-help">{error}</p>}
   </div>;
 }

@@ -1,14 +1,28 @@
 import React from 'react';
-import { BandArchetype, VocalArrangement, Duration, LyricsOption, SongResult, CommunityFeedItem } from '../../../types';
+import {
+  BandArchetype,
+  Duration,
+  LyricsOption,
+  PitchToneId,
+  SongResult,
+  SpotDuration,
+  StudioAudioMode,
+  VocalArrangement,
+} from '../../../types';
 import { CONFIG } from '../../config';
 import { MusicStudio } from '../MusicStudio';
 import { PromptBuilder, HelperSection } from '../PromptBuilder';
 import { GenreSamples } from '../CreativeWorkspace';
 import { LyricSplicer } from '../LyricSplicer';
 import { useDraft } from '../../hooks/useDraft';
-import { creditCost } from '../../config/plans';
+import { durationCreditCost } from '../../config/plans';
+import { normalizeSpotDurationSeconds } from '../../utils/pitchWriter';
+import type { VideoAudioBlendMode } from '../../utils/pitchStudio';
+import { VideoAudioMuxer } from '../VideoAudioMuxer';
 
 interface MusicWorkspaceProps {
+  audioMode: StudioAudioMode;
+  setAudioMode: (mode: StudioAudioMode) => void;
   selectedBand: BandArchetype;
   handleSelectBandArchetype: (band: BandArchetype) => void;
   vocalArrangement: VocalArrangement;
@@ -16,7 +30,7 @@ interface MusicWorkspaceProps {
   prompt: string;
   setPrompt: (p: string) => void;
   setIsPromptManual: (m: boolean) => void;
-  duration: Duration;
+  duration: SpotDuration;
   setDuration: (d: Duration) => void;
   lyricsOption: LyricsOption;
   setLyricsOption: (l: LyricsOption) => void;
@@ -41,14 +55,48 @@ interface MusicWorkspaceProps {
   setIsHelperOpen: (open: boolean) => void;
   helperSections: HelperSection[];
   setHelperSections: React.Dispatch<React.SetStateAction<HelperSection[]>>;
-  activeSelector: { sectionId: string; type: 'mood' | 'gender' | 'theme' | 'timestamp' | 'bpm' | 'scale'; } | null;
-  setActiveSelector: React.Dispatch<React.SetStateAction<{ sectionId: string; type: 'mood' | 'gender' | 'theme' | 'timestamp' | 'bpm' | 'scale'; } | null>>;
+  activeSelector: { sectionId: string; type: 'mood' | 'gender' | 'theme' | 'timestamp' | 'bpm' | 'scale' } | null;
+  setActiveSelector: React.Dispatch<
+    React.SetStateAction<{ sectionId: string; type: 'mood' | 'gender' | 'theme' | 'timestamp' | 'bpm' | 'scale' } | null>
+  >;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   creatorHandle: string;
   onNavigateTab: (tab: 'creative' | 'holidays') => void;
+  // Script-to-Pitch & Auto-Ducked Bed controls
+  adBrandName: string;
+  setAdBrandName: (val: string) => void;
+  pitchBullets: string;
+  setPitchBullets: (val: string) => void;
+  pitchTone: PitchToneId;
+  setPitchTone: (val: PitchToneId) => void;
+  pitchScript: string;
+  setPitchScript: (val: string) => void;
+  adCta: string;
+  setAdCta: (val: string) => void;
+  adVoice: string;
+  setAdVoice: (val: string) => void;
+  adBedGenre: BandArchetype;
+  setAdBedGenre: (val: BandArchetype) => void;
+  isDraftingPitch: boolean;
+  pitchNotice: string | null;
+  onAssembleLocalPitch: (mode: 'voiceover-only' | 'voiceover-jingle-bed') => void;
+  onAiWritePitch: (mode: 'voiceover-only' | 'voiceover-jingle-bed') => void;
+  isGeneratingCommercial: boolean;
+  onGenerateCommercial: (mode: 'voiceover-only' | 'voiceover-jingle-bed') => void;
+  adStandardsPledge: boolean;
+  setAdStandardsPledge: (val: boolean) => void;
+  // Shared Client-Side Video + Audio Muxer
+  videoFile: File | null;
+  setVideoFile: (file: File | null) => void;
+  videoDurationSec: number | null;
+  setVideoDurationSec: (sec: number | null) => void;
+  videoBlendMode: VideoAudioBlendMode;
+  setVideoBlendMode: (mode: VideoAudioBlendMode) => void;
 }
 
 export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
+  audioMode,
+  setAudioMode,
   selectedBand,
   handleSelectBandArchetype,
   vocalArrangement,
@@ -85,11 +133,40 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   fileInputRef,
   creatorHandle,
   onNavigateTab,
+  adBrandName,
+  setAdBrandName,
+  pitchBullets,
+  setPitchBullets,
+  pitchTone,
+  setPitchTone,
+  pitchScript,
+  setPitchScript,
+  adCta,
+  setAdCta,
+  adVoice,
+  setAdVoice,
+  adBedGenre,
+  setAdBedGenre,
+  isDraftingPitch,
+  pitchNotice,
+  onAssembleLocalPitch,
+  onAiWritePitch,
+  isGeneratingCommercial,
+  onGenerateCommercial,
+  adStandardsPledge,
+  setAdStandardsPledge,
+  videoFile,
+  setVideoFile,
+  videoDurationSec,
+  setVideoDurationSec,
+  videoBlendMode,
+  setVideoBlendMode,
 }) => {
   const [splicerOpen, setSplicerOpen] = useDraft('splicer-open', false);
   const instrumental =
     selectedBand === 'Singer-Free Instrumental' || vocalArrangement === 'Singer-Free (Record Your Own Voice)';
-  const renderCost = creditCost(duration === '0:30 Hook / Jingle' ? 'clip' : 'song');
+  const durationSeconds = normalizeSpotDurationSeconds(duration);
+  const renderCost = durationCreditCost(durationSeconds, 'custom-song');
   const renderBlockedReason = CONFIG.IS_MAINTENANCE_MODE
     ? 'The studio is in maintenance mode.'
     : instrumental
@@ -100,6 +177,8 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   return (
     <>
       <MusicStudio
+        audioMode={audioMode}
+        onAudioMode={setAudioMode}
         onOpenSplicer={() => setSplicerOpen(true)}
         splicerOpen={splicerOpen}
         genre={selectedBand}
@@ -147,10 +226,33 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
             selectedImages={selectedImages}
             onImageSelect={() => fileInputRef.current?.click()}
             onImageRemove={removeImage}
+            maxDurationSeconds={durationSeconds}
           />
         }
+        adBrandName={adBrandName}
+        onAdBrandName={setAdBrandName}
+        pitchBullets={pitchBullets}
+        onPitchBullets={setPitchBullets}
+        pitchTone={pitchTone}
+        onPitchTone={setPitchTone}
+        pitchScript={pitchScript}
+        onPitchScript={setPitchScript}
+        adCta={adCta}
+        onAdCta={setAdCta}
+        adVoice={adVoice}
+        onAdVoice={setAdVoice}
+        adBedGenre={adBedGenre}
+        onAdBedGenre={setAdBedGenre}
+        isDraftingPitch={isDraftingPitch}
+        pitchNotice={pitchNotice}
+        onAssembleLocalPitch={onAssembleLocalPitch}
+        onAiWritePitch={onAiWritePitch}
+        isGeneratingCommercial={isGeneratingCommercial}
+        onGenerateCommercial={onGenerateCommercial}
+        adStandardsPledge={adStandardsPledge}
+        onAdStandardsPledge={setAdStandardsPledge}
       />
-      {splicerOpen && (
+      {audioMode === 'custom-song' && splicerOpen && (
         <LyricSplicer
           brief={prompt}
           genre={selectedBand === 'Custom Genre' && customGenreName ? customGenreName : selectedBand}
@@ -170,6 +272,33 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
           onClose={() => setSplicerOpen(false)}
         />
       )}
+      <VideoAudioMuxer
+        workspaceLabel="Social Music & Jingle Studio"
+        activeAudio={
+          featuredTrack?.audioUrl
+            ? {
+                id: featuredTrack.id,
+                title: featuredTrack.title || 'Studio Track',
+                audioUrl: featuredTrack.audioUrl,
+                subtitle: `${featuredTrack.bandType} · ${duration}`,
+                creatorHandle: featuredTrack.creatorHandle || creatorHandle,
+                durationLabel: duration,
+                coverImageUrl: featuredTrack.coverImageUrl,
+                scriptOrPrompt: featuredTrack.lyrics || featuredTrack.originalPrompt || prompt,
+                genreOrPreset: featuredTrack.bandType || selectedBand,
+                workspace: 'music',
+              }
+            : null
+        }
+        lockedDuration={duration}
+        onLockDuration={(next) => setDuration(next)}
+        videoFile={videoFile}
+        onVideoFileChange={setVideoFile}
+        videoDurationSec={videoDurationSec}
+        onVideoDurationChange={setVideoDurationSec}
+        blendMode={videoBlendMode}
+        onBlendModeChange={setVideoBlendMode}
+      />
       <input
         className="hidden"
         ref={fileInputRef}
@@ -179,11 +308,12 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
         onChange={handleImageUpload}
       />
       <details className="studio-inspiration">
-        <summary>Explore more sounds & original sketches</summary>
+        <summary>Explore more sounds &amp; original sketches</summary>
         <GenreSamples
           genre={selectedBand}
           owner={creatorHandle}
           onCreate={(band, brief) => {
+            setAudioMode('custom-song');
             handleSelectBandArchetype(band);
             setPrompt(brief);
             setIsHelperOpen(false);

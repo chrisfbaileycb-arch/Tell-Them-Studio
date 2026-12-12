@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ExampleSong } from '../../types';
 import { Icons, createStudioCoverSvg } from '../../constants';
+import { ShareTrackLink } from './ShareTrackLink';
 
 interface SongCardProps {
   song: ExampleSong;
@@ -57,13 +58,27 @@ const SongCard: React.FC<SongCardProps> = ({ song, onPlay, isPlaying }) => {
           {song.artist} · {song.handle}
         </p>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
-          {song.tags.map((tag, idx) => (
-            <React.Fragment key={tag}>
-              {idx > 0 && <span aria-hidden="true">·</span>}
-              <span>{tag}</span>
-            </React.Fragment>
-          ))}
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 min-w-0">
+            {song.tags.map((tag, idx) => (
+              <React.Fragment key={tag}>
+                {idx > 0 && <span aria-hidden="true">·</span>}
+                <span>{tag}</span>
+              </React.Fragment>
+            ))}
+          </div>
+          <ShareTrackLink
+            track={{
+              id: song.id,
+              title: song.title,
+              creatorHandle: song.handle || song.artist,
+              genre: song.bandType || song.tags[0],
+              kind: 'music',
+            }}
+            variant="light"
+            compact
+            testId={`song-card-share-${song.id}`}
+          />
         </div>
       </div>
 

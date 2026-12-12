@@ -6,7 +6,7 @@ import { PublicCommunityShowcase } from '../PublicCommunityShowcase';
 import { CreativeWorkspace } from '../CreativeWorkspace';
 import { MusicWorkspace } from './MusicWorkspace';
 import { StationsWorkspace } from './StationsWorkspace';
-import { PodcastWorkspace } from './PodcastWorkspace';
+import { PitchStudioWorkspace } from './PitchStudioWorkspace';
 import { CommercialWorkspace } from './CommercialWorkspace';
 import { HolidayWorkspace } from './HolidayWorkspace';
 import { TrendingView } from '../TrendingView';
@@ -50,7 +50,7 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
             studio.setIsHelperOpen(false);
             setActiveTab('bands');
           }}
-          onPodcast={() => setActiveTab('podcasts')}
+          onPodcast={() => setActiveTab('pitch')}
           onLyrics={(lyrics) => {
             studio.setCustomLyrics(lyrics);
             studio.setLyricsOption('Custom');
@@ -62,6 +62,8 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
 
       {activeTab === 'bands' && (
         <MusicWorkspace
+          audioMode={studio.audioMode}
+          setAudioMode={studio.setAudioMode}
           selectedBand={studio.selectedBand}
           handleSelectBandArchetype={studio.handleSelectBandArchetype}
           vocalArrangement={studio.vocalArrangement}
@@ -110,6 +112,34 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
           fileInputRef={studio.fileInputRef}
           creatorHandle={studio.creatorHandle}
           onNavigateTab={(tab) => setActiveTab(tab)}
+          adBrandName={studio.adBrandName}
+          setAdBrandName={studio.setAdBrandName}
+          pitchBullets={studio.pitchBullets}
+          setPitchBullets={studio.setPitchBullets}
+          pitchTone={studio.pitchTone}
+          setPitchTone={studio.setPitchTone}
+          pitchScript={studio.pitchScript}
+          setPitchScript={studio.setPitchScript}
+          adCta={studio.adCta}
+          setAdCta={studio.setAdCta}
+          adVoice={studio.adVoice}
+          setAdVoice={studio.setAdVoice}
+          adBedGenre={studio.adBedGenre}
+          setAdBedGenre={studio.setAdBedGenre}
+          isDraftingPitch={studio.isDraftingPitch}
+          pitchNotice={studio.pitchNotice}
+          onAssembleLocalPitch={studio.handleAssembleLocalPitch}
+          onAiWritePitch={studio.handleAiWritePitch}
+          isGeneratingCommercial={studio.isGeneratingCommercial}
+          onGenerateCommercial={studio.handleGenerateCommercial}
+          adStandardsPledge={studio.adStandardsPledge}
+          setAdStandardsPledge={studio.setAdStandardsPledge}
+          videoFile={studio.muxVideoFile}
+          setVideoFile={studio.setMuxVideoFile}
+          videoDurationSec={studio.muxVideoDurationSec}
+          setVideoDurationSec={studio.setMuxVideoDurationSec}
+          videoBlendMode={studio.muxVideoBlendMode}
+          setVideoBlendMode={studio.setMuxVideoBlendMode}
         />
       )}
 
@@ -125,38 +155,69 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
         />
       )}
 
-      {activeTab === 'podcasts' && (
-        <PodcastWorkspace
-          podcastShowTitle={studio.podcastShowTitle}
-          setPodcastShowTitle={studio.setPodcastShowTitle}
-          podcastTopic={studio.podcastTopic}
-          setPodcastTopic={studio.setPodcastTopic}
-          podcastHostA={studio.podcastHostA}
-          setPodcastHostA={studio.setPodcastHostA}
-          podcastHostAVoice={studio.podcastHostAVoice}
-          setPodcastHostAVoice={studio.setPodcastHostAVoice}
-          podcastHostB={studio.podcastHostB}
-          setPodcastHostB={studio.setPodcastHostB}
-          podcastHostBVoice={studio.podcastHostBVoice}
-          setPodcastHostBVoice={studio.setPodcastHostBVoice}
-          podcastTargetMinutes={studio.podcastTargetMinutes}
-          setPodcastTargetMinutes={studio.setPodcastTargetMinutes}
-          podcastDay={studio.podcastDay}
-          setPodcastDay={studio.setPodcastDay}
-          podcastTime={studio.podcastTime}
-          setPodcastTime={studio.setPodcastTime}
-          isGeneratingPodcast={studio.isGeneratingPodcast}
-          onGeneratePodcast={studio.handleGeneratePodcast}
-          onNavigateTab={(tab) => setActiveTab(tab)}
+      {activeTab === 'pitch' && (
+        <PitchStudioWorkspace
+          creatorHandle={studio.creatorHandle}
+          duration={studio.duration}
+          onDurationChange={(next) => studio.setDuration(next)}
+          preset={studio.pitchStudioPreset}
+          onPresetChange={studio.setPitchStudioPreset}
+          projectTitle={studio.pitchStudioTitle}
+          onProjectTitleChange={studio.setPitchStudioTitle}
+          roughNotes={studio.pitchStudioNotes}
+          onRoughNotesChange={studio.setPitchStudioNotes}
+          callToAction={studio.pitchStudioCta}
+          onCallToActionChange={studio.setPitchStudioCta}
+          script={studio.pitchStudioScript}
+          onScriptChange={studio.setPitchStudioScript}
+          hostAName={studio.pitchStudioHostA}
+          onHostANameChange={studio.setPitchStudioHostA}
+          hostBName={studio.pitchStudioHostB}
+          onHostBNameChange={studio.setPitchStudioHostB}
+          voiceKey={studio.pitchStudioVoice}
+          onVoiceKeyChange={studio.setPitchStudioVoice}
+          secondVoiceKey={studio.pitchStudioSecondVoice}
+          onSecondVoiceKeyChange={studio.setPitchStudioSecondVoice}
+          blendMusicBed={studio.pitchStudioBlendBed}
+          onBlendMusicBedChange={studio.setPitchStudioBlendBed}
+          bedGenre={studio.pitchStudioBedGenre}
+          onBedGenreChange={studio.setPitchStudioBedGenre}
+          isPolishingScript={studio.isPolishingPitchStudio}
+          isRenderingPitch={studio.isRenderingPitchStudio}
+          statusNotice={studio.pitchStudioNotice}
+          renderedPitch={studio.renderedPitchTrack}
+          latestStudioResult={studio.featuredTrack}
+          onAiPolishScript={studio.handleAiPolishPitchStudio}
+          onRenderPitch={studio.handleRenderPitchStudio}
+          videoFile={studio.muxVideoFile}
+          onVideoFileChange={studio.setMuxVideoFile}
+          videoDurationSec={studio.muxVideoDurationSec}
+          onVideoDurationChange={studio.setMuxVideoDurationSec}
+          videoBlendMode={studio.muxVideoBlendMode}
+          onVideoBlendModeChange={studio.setMuxVideoBlendMode}
         />
       )}
 
       {activeTab === 'commercials' && (
         <CommercialWorkspace
+          audioMode={studio.audioMode}
+          setAudioMode={studio.setAudioMode}
           adBrandName={studio.adBrandName}
           setAdBrandName={studio.setAdBrandName}
           adOffering={studio.adOffering}
           setAdOffering={studio.setAdOffering}
+          pitchBullets={studio.pitchBullets}
+          setPitchBullets={studio.setPitchBullets}
+          pitchTone={studio.pitchTone}
+          setPitchTone={studio.setPitchTone}
+          pitchScript={studio.pitchScript}
+          setPitchScript={studio.setPitchScript}
+          adBedGenre={studio.adBedGenre}
+          setAdBedGenre={studio.setAdBedGenre}
+          isDraftingPitch={studio.isDraftingPitch}
+          pitchNotice={studio.pitchNotice}
+          onAssembleLocalPitch={studio.handleAssembleLocalPitch}
+          onAiWritePitch={studio.handleAiWritePitch}
           adAudience={studio.adAudience}
           setAdAudience={studio.setAdAudience}
           adTone={studio.adTone}
@@ -171,6 +232,10 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
           setAdStandardsPledge={studio.setAdStandardsPledge}
           isGeneratingCommercial={studio.isGeneratingCommercial}
           onGenerateCommercial={studio.handleGenerateCommercial}
+          onSwitchToSungJingle={() => {
+            studio.setAudioMode('custom-song');
+            setActiveTab('bands');
+          }}
         />
       )}
 

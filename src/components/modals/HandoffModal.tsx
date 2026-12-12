@@ -1,6 +1,7 @@
 import React from 'react';
 import { SongResult, DistributionPlatformName } from '../../../types';
 import { Icons, TOP_HANDOFF_PLATFORMS } from '../../../constants';
+import { SocialSeoPublishPanel } from '../SocialSeoPublishPanel';
 
 interface HandoffModalProps {
   publishTargetResult: SongResult | null;
@@ -109,6 +110,20 @@ export const HandoffModal: React.FC<HandoffModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Step 1B: Shared Editable 5-Tag SEO Pack (#TellThemStudio at #5) & Flow-Through OAuth */}
+        <SocialSeoPublishPanel
+          workspace={publishTargetResult.itemType === 'commercial' ? 'pitch' : 'music'}
+          trackId={publishTargetResult.id}
+          title={publishTargetResult.title}
+          scriptOrPrompt={publishTargetResult.lyrics || publishTargetResult.originalPrompt || publishTargetResult.fullPrompt || ''}
+          genreOrPreset={publishTargetResult.bandType}
+          durationLabel={publishTargetResult.commercialMeta?.spotLength || '30s'}
+          creatorHandle={publishTargetResult.creatorHandle}
+          onDownloadAudio={() => onDownloadPackage(publishTargetResult)}
+          onDownloadVideo={() => onDownloadVideo(publishTargetResult, true)}
+          compact
+        />
 
         {/* Step 2: Top 10 Destination Handoff Links */}
         <div className="space-y-3">

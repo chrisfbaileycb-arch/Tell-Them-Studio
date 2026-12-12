@@ -14,7 +14,8 @@ import { OfflineIndicator } from './src/components/PWAInstallButton';
 
 const normalizeRoute = (route: string): StudioTab => {
   if (route === 'singers' || route === 'acoustic' || route === 'create') return 'bands';
-  return ['bands', 'stations', 'podcasts', 'commercials', 'holidays', 'trending', 'listen', 'library', 'creative'].includes(route)
+  if (route === 'podcasts' || route === 'pitch-studio' || route === 'promo') return 'pitch';
+  return ['bands', 'stations', 'pitch', 'commercials', 'holidays', 'trending', 'listen', 'library', 'creative'].includes(route)
     ? (route as StudioTab)
     : 'bands';
 };
@@ -53,7 +54,7 @@ const AppContent: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeTab]);
 
-  const createTabs = ['bands', 'podcasts', 'commercials', 'creative', 'holidays'];
+  const createTabs = ['bands', 'pitch', 'commercials', 'creative', 'holidays'];
   const isCreate = createTabs.includes(activeTab);
 
   return (

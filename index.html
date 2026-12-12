@@ -10,8 +10,8 @@
       // Studio deep links from before the studio moved to /studio (/#library, /#podcasts, ...) keep working.
       (function () {
         var tab = location.hash.slice(1);
-        if (/^(bands|singers|acoustic|create|stations|podcasts|commercials|holidays|trending|listen|library|creative)$/.test(tab)) {
-          location.replace('/studio#' + tab);
+        if (/^(bands|singers|acoustic|create|stations|podcasts|pitch|commercials|holidays|trending|listen|library|creative)$/.test(tab)) {
+          location.replace('/studio#' + (tab === 'podcasts' ? 'pitch' : tab));
         }
       })();
     </script>
@@ -25,11 +25,11 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow">Songs, podcasts and radio spots from a few words</p>
-            <h1><em>Tell them</em> in a song.</h1>
+            <p class="eyebrow">Social Music &amp; Jingle Studio + Marketing &amp; Video Pitch Studio</p>
+            <h1><em>Tell them</em> in sound.</h1>
             <p class="lede">
-              A birthday, a thank-you, a hometown, a grand opening. Describe it in a sentence and get
-              original music, a two-host podcast or a radio spot, clearly labeled as AI-made and yours to share.
+              30s–90s original songs, custom sung jingles, and ElevenLabs podcast-style video pitches—with client-side
+              browser .mp4 muxing, editable 5-tag SEO captions, and flow-through social publishing.
             </p>
 
             <form class="composer" id="composer" action="/studio" method="get">
@@ -76,26 +76,26 @@
           <div class="cards cards-4">
             <article class="card">
               <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-              <h3>Songs</h3>
-              <p>Full songs and 30-second hooks in more than a dozen genres, or a blend of your own. Choose the voices, bring your own lyrics, or go instrumental and sing over it yourself.</p>
-              <a class="card-link" href="/studio#bands">Make a song</a>
+              <h3>Social Music &amp; Jingle Studio</h3>
+              <p>30s–90s original songs (rock, hip-hop, pop, country, acoustic), custom sung jingles, lyric splicing, and auto-ducked social audio beds.</p>
+              <a class="card-link" href="/studio#bands">Open Music &amp; Jingle Studio</a>
             </article>
             <article class="card">
               <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
-              <h3>Podcasts</h3>
-              <p>Two hosts in a natural back-and-forth, with chapters and show notes. Publish a standard RSS feed and release episodes on a weekly schedule.</p>
-              <a class="card-link" href="/studio#podcasts">Make a podcast</a>
-            </article>
-            <article class="card">
-              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
-              <h3>Radio spots</h3>
-              <p>30- and 60-second commercials with a script, a voiceover and a three-frame storyboard, written to family-safe broadcast standards.</p>
-              <a class="card-link" href="/studio#commercials">Make a radio spot</a>
+              <h3>Marketing &amp; Video Pitch Studio</h3>
+              <p>30s–90s podcast-style single-narrator and 2-host audio pitches, commercial walkthrough voiceovers, and ElevenLabs studio MP3 rendering.</p>
+              <a class="card-link" href="/studio#pitch">Open Marketing &amp; Pitch Studio</a>
             </article>
             <article class="card">
               <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
-              <h3>Lyric videos</h3>
-              <p>Turn any track into a lyric video or a spectrum visualizer, rendered right in your browser with the origin label built in.</p>
+              <h3>Browser .mp4 Video Polishing</h3>
+              <p>Drop your edited .mp4 to auto-lock 30s–90s and merge lossless video + studio audio locally—0 generations, zero watermarks.</p>
+              <a class="card-link" href="/studio#pitch">Try the browser muxer</a>
+            </article>
+            <article class="card">
+              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+              <h3>Editable 5-Tag SEO &amp; Flow-Through OAuth</h3>
+              <p>Platform-ready captions with 5 editable hashtags (#TellThemStudio at #5) and session-scoped OAuth handoffs to YouTube Shorts, TikTok &amp; Reels.</p>
               <a class="card-link" href="/studio#bands">Open the studio</a>
             </article>
           </div>
@@ -194,8 +194,8 @@
             <h2 id="business-title">Sound like <em>yourself</em> on the air</h2>
             <p class="section-lede">A grand opening, a fundraiser, a weekly update for members. Give us the brief and get a spot or an episode you can review, revise and take to your station or feed.</p>
             <div class="actions">
-              <a class="btn btn-secondary" href="/studio#commercials">Write a radio spot</a>
-              <a class="btn btn-ghost" href="/studio#podcasts">Start a podcast</a>
+              <a class="btn btn-secondary" href="/studio#pitch">Open Marketing &amp; Video Pitch Studio</a>
+              <a class="btn btn-ghost" href="/studio#bands">Open Social Music &amp; Jingle Studio</a>
             </div>
           </div>
           <ul class="checklist">
@@ -214,13 +214,13 @@
       <section class="section section-band" id="pricing" aria-labelledby="pricing-title">
         <div class="wrap">
           <header class="section-head">
-            <p class="eyebrow">Pricing</p>
-            <h2 id="pricing-title">Pay for what you <em>make</em></h2>
-            <p class="section-lede">Plans come with monthly credits. A full song uses two, a podcast episode three, and a hook or radio spot one.</p>
+            <p class="eyebrow">Everybody is a Pro</p>
+            <h2 id="pricing-title">One simple <em>All-Access</em> membership</h2>
+            <p class="section-lede">$39.95/month (or $399.00/year — 2 months free, 14-month renewal date) with 60 audio generations/month, 3 free trial generations, and $10.00 rollover top-ups (+20 generations).</p>
           </header>
           <!--@pricing-notice-->
           <!--@pricing-compact-->
-          <p class="section-more"><a class="link-arrow" href="/pricing">Compare plans</a></p>
+          <p class="section-more"><a class="link-arrow" href="/pricing">See All-Access Pro &amp; $10 top-ups</a></p>
         </div>
       </section>
 

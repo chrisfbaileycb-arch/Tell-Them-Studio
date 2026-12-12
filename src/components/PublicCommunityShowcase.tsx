@@ -23,6 +23,7 @@ import {
 } from '../../constants';
 import { cleanLyricsForDisplay } from '../utils/lyricsUtils';
 import { ReportButton } from './ReportButton';
+import { ShareTrackLink } from './ShareTrackLink';
 
 const RemixCredit: React.FC<{ item: CommunityFeedItem }> = ({ item }) =>
   item.remixOf ? (
@@ -348,20 +349,23 @@ export const PublicCommunityShowcase: React.FC<PublicCommunityShowcaseProps> = (
                             )}
                           </div>
                         )}
-                        {track.fromCatalog && track.remoteId && (
-                          <div className="flex flex-wrap items-center gap-4">
-                            <a
-                              href={`/s/${encodeURIComponent(track.remoteId)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              data-testid="community-share-link"
-                              className="text-xs font-semibold text-blue-600 hover:underline"
-                            >
-                              Share link ↗
-                            </a>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <ShareTrackLink
+                            track={{
+                              id: track.remoteId || track.id,
+                              title: track.title,
+                              creatorHandle: track.creatorHandle,
+                              genre: track.genre,
+                              kind: 'music',
+                            }}
+                            variant="light"
+                            compact
+                            testId="community-share-link"
+                          />
+                          {track.fromCatalog && track.remoteId && (
                             <ReportButton creationId={track.remoteId} title={track.title} />
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -533,7 +537,21 @@ export const PublicCommunityShowcase: React.FC<PublicCommunityShowcaseProps> = (
                           </span>
                         </div>
                       </div>
-                      {ep.fromCatalog && ep.remoteId && <ReportButton creationId={ep.remoteId} title={ep.title} />}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <ShareTrackLink
+                          track={{
+                            id: ep.remoteId || ep.id,
+                            title: ep.title,
+                            creatorHandle: ep.creatorHandle,
+                            genre: ep.genre || 'Podcast',
+                            kind: 'podcast',
+                          }}
+                          variant="light"
+                          compact
+                          testId="community-podcast-share-link"
+                        />
+                        {ep.fromCatalog && ep.remoteId && <ReportButton creationId={ep.remoteId} title={ep.title} />}
+                      </div>
                     </div>
                   </article>
                 );
@@ -801,9 +819,9 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
         onEnded={() => onPlayStateChange(false)}
       />
 
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {/* Track Identity */}
-        <div className="flex items-center gap-3 min-w-0 flex-1 sm:flex-initial sm:w-64">
+        <div className="flex items-center gap-3 min-w-0 w-full sm:w-64 sm:flex-initial">
           <div className="relative shrink-0">
             <img
               src={
@@ -819,13 +837,13 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
               className="w-11 h-11 rounded-xl object-cover border border-gray-200 shrink-0"
             />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
               <span className="font-mono font-semibold text-blue-600 truncate">
                 {track.creatorHandle}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="uppercase font-semibold">{track.genre}</span>
+              <span className="uppercase font-semibold shrink-0">{track.genre}</span>
             </div>
             <div className="text-sm font-bold text-gray-900 truncate" title={track.title}>
               {track.title}
@@ -834,7 +852,7 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
         </div>
 
         {/* Transport, Live Audio Visualizer & Scrubber */}
-        <div className="flex items-center gap-3 flex-1 min-w-[240px] max-w-2xl">
+        <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0 w-full sm:w-auto max-w-2xl">
           <button
             type="button"
             aria-label={isPlaying ? `Pause ${track.title} in player` : `Play ${track.title} in player`}
@@ -850,7 +868,7 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
             aria-label={isPlaying ? `Audio visualizer animating for ${track.title}` : `Audio visualizer paused for ${track.title}`}
             data-testid="community-audio-visualizer"
             data-playing={isPlaying && !muted ? 'true' : 'false'}
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-gray-900/90 border border-gray-800 shrink-0"
+            className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-gray-900/90 border border-gray-800 shrink-0"
           >
             <canvas
               ref={canvasRef}
@@ -878,7 +896,7 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
         </div>
 
         {/* Playback Speed Controls, Volume & Dismiss */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
           <div
             role="group"
             aria-label="Playback speed"
@@ -893,7 +911,7 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectSpeed(s.value)}
-                  className={`px-2 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
+                  className={`px-1.5 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-mono tabular-nums font-semibold transition-colors ${
                     active
                       ? 'bg-gray-900 text-white shadow-xs'
                       : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200/60'
@@ -905,22 +923,37 @@ export const PersistentCommunityPlayer: React.FC<PersistentCommunityPlayerProps>
             })}
           </div>
 
-          <button
-            type="button"
-            aria-label={muted ? 'Unmute player' : 'Mute player'}
-            onClick={() => setMuted(!muted)}
-            className="p-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900"
-          >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          </button>
-          <button
-            type="button"
-            aria-label="Close persistent player"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <ShareTrackLink
+              track={{
+                id: track.remoteId || track.id,
+                title: track.title,
+                creatorHandle: track.creatorHandle,
+                genre: track.genre,
+                kind: track.type,
+              }}
+              variant="dark"
+              compact
+              testId="persistent-player-share-link"
+            />
+
+            <button
+              type="button"
+              aria-label={muted ? 'Unmute player' : 'Mute player'}
+              onClick={() => setMuted(!muted)}
+              className="p-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900"
+            >
+              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            <button
+              type="button"
+              aria-label="Close persistent player"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </aside>

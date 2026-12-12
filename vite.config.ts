@@ -27,6 +27,9 @@ export default defineConfig(() => {
         host: '0.0.0.0',
         allowedHosts: true as const,
       },
+      optimizeDeps: {
+        exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'],
+      },
       plugins: [
         sitePartials(),
         react(),

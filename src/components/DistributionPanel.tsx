@@ -30,6 +30,7 @@ import type {
   WebhookDelivery,
   WebhookEndpoint,
 } from '../types/distribution';
+import { SocialSeoPublishPanel } from './SocialSeoPublishPanel';
 
 type Phase = 'checking' | 'unavailable' | 'signed-out' | 'ready';
 type Hook = Omit<WebhookEndpoint, 'creatorId'>;
@@ -102,17 +103,52 @@ export function DistributionPanel({ owner, tracks }: { owner: string; tracks: Li
     }
   };
 
+  const [selectedTrackId, setSelectedTrackId] = useState<string>('');
+  const activeTrack = useMemo(
+    () => tracks.find((t) => t.id === selectedTrackId) || tracks[0] || null,
+    [tracks, selectedTrackId]
+  );
+
   return (
-    <section className="cw-panel" aria-label="Podcast feeds and webhooks" data-testid="distribution-panel">
+    <section className="cw-panel" aria-label="Social publishing, feeds, and webhooks" data-testid="distribution-panel">
       <div className="cw-heading">
         <div>
-          <h2>Podcast feeds &amp; webhooks</h2>
+          <h2>Flow-Through Social Publishing, Feeds &amp; Webhooks</h2>
           <p>
-            Publish a real RSS feed, schedule weekly episodes, and notify your own services. Studio never holds your
-            platform logins: you submit the feed URL to each directory yourself.
+            Generate an editable 5-tag SEO caption pack (#TellThemStudio at #5), publish through session-scoped OAuth
+            to YouTube Shorts, TikTok, or Instagram Reels (no stored passwords), or manage RSS feeds and webhooks.
           </p>
         </div>
       </div>
+
+      {tracks.length > 1 && (
+        <label className="pitch-field">
+          <span>Select a studio track for SEO caption &amp; OAuth publishing</span>
+          <select
+            value={activeTrack?.id || ''}
+            onChange={(e) => setSelectedTrackId(e.target.value)}
+            data-testid="distribution-track-select"
+          >
+            {tracks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title} ({t.kind === 'commercial' || t.kind === 'podcast' ? 'Marketing Pitch' : 'Social Music'})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <SocialSeoPublishPanel
+        workspace={activeTrack?.kind === 'commercial' || activeTrack?.kind === 'podcast' ? 'pitch' : 'music'}
+        trackId={activeTrack?.id}
+        title={activeTrack?.title || 'Tell Them Studio Release'}
+        scriptOrPrompt={activeTrack?.lyrics || ''}
+        genreOrPreset={activeTrack?.genre || ''}
+        durationLabel="30s"
+        creatorHandle={owner}
+        compact
+      />
+
       {notice && (
         <p role="status" className="cw-note" data-testid="distribution-notice">
           {notice}
@@ -121,8 +157,8 @@ export function DistributionPanel({ owner, tracks }: { owner: string; tracks: Li
       {phase === 'checking' && <p className="cw-note">Checking the community service…</p>}
       {phase === 'unavailable' && (
         <p className="cw-note" data-testid="distribution-unavailable">
-          Feeds and webhooks need the community service, which is not reachable right now. Your library, exports and the
-          manual handoff checklist still work offline.
+          RSS feeds and webhooks need the community service, which is not reachable right now. Your 5-tag SEO caption
+          pack, library, exports and manual handoff checklist still work offline.
         </p>
       )}
       {phase === 'signed-out' && (

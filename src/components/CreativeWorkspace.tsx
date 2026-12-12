@@ -740,7 +740,7 @@ export function CreativeWorkspace({
                   {g}
                 </button>
               ))}
-              <button onClick={onPodcast}>Podcast studio ↗</button>
+              <button onClick={onPodcast}>Pitch &amp; Promo Studio ↗</button>
             </div>
           </div>
           <GenreSamples genre={genre} owner={owner} onCreate={onCreate} />
@@ -1159,7 +1159,7 @@ export function CreativeWorkspace({
                 {t}
               </button>
             ))}
-            <button onClick={onPodcast}>Podcast maker ↗</button>
+            <button onClick={onPodcast}>Pitch &amp; Promo Studio ↗</button>
           </div>
           {tool !== "Mashup & vocals" && (
             <section className="cw-panel">

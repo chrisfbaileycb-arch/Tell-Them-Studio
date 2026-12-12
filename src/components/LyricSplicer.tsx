@@ -69,7 +69,7 @@ export function LyricSplicer(p: Props) {
   const changedSinceLock = Boolean(locked) && locked !== compiled;
 
   const generate = async () => {
-    if (options.length && !window.confirm('Write 3 new options for 1 credit? Your current options will be replaced. The master workbench is kept.')) return;
+    if (options.length && !window.confirm('Write 3 new options? Your current options will be replaced. The master workbench is kept.')) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -138,10 +138,10 @@ export function LyricSplicer(p: Props) {
         <div className="splicer-row">
           <button type="button" className="splicer-primary" disabled={busy || premise.trim().length < 3} onClick={generate}>
             <Sparkles size={18} />
-            {busy ? 'Writing three options…' : options.length ? 'Write 3 new options · 1 credit' : 'Write 3 options · 1 credit'}
+            {busy ? 'Writing three options…' : options.length ? 'Write 3 new options · Free (0 gens)' : 'Write 3 options · Free (0 gens)'}
           </button>
           <span className="splicer-hint">
-            Writing uses 1 credit for all three options. Editing, splicing and reordering are free.
+            Writing, editing, splicing and reordering lyrics use 0 generations (unlimited).
           </span>
         </div>
       </div>
@@ -306,7 +306,7 @@ export function LyricSplicer(p: Props) {
             onClick={() => p.onRender(locked, premise.trim())}
           >
             <Sparkles size={20} />
-            <span>{p.rendering ? 'Creating your music…' : `Create music with these lyrics · ${p.renderCost} credit${p.renderCost === 1 ? '' : 's'}`}</span>
+            <span>{p.rendering ? 'Creating your music…' : `Create music with these lyrics · ${p.renderCost} generation${p.renderCost === 1 ? '' : 's'}`}</span>
           </button>
         </div>
         <p className="splicer-hint" data-testid="splicer-render-hint">

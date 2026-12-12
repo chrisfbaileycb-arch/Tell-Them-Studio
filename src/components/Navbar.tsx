@@ -79,6 +79,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="studio-header-actions flex items-center gap-2 shrink-0">
           <PWAInstallButton variant="light" />
           <a
+            href="/pricing"
+            data-testid="nav-open-pricing"
+            className="px-3 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors whitespace-nowrap"
+          >
+            All-Access Pro
+          </a>
+          <a
             href="/showcase"
             target="_blank"
             rel="noopener noreferrer"
@@ -105,8 +112,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <nav aria-label={isCreate ? 'Creation tools' : 'Listening tools'} className="studio-subnav">
               {(isCreate
                 ? [
-                    { id: 'bands', label: 'Music' },
-                    { id: 'podcasts', label: 'Podcasts' },
+                    { id: 'bands', label: 'Social Music & Jingle Studio' },
+                    { id: 'pitch', label: 'Marketing & Video Pitch Studio' },
                     { id: 'commercials', label: 'Commercials' },
                     { id: 'creative', label: 'Creative assistant' },
                   ]
@@ -118,6 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ).map((item) => (
                 <button
                   key={item.id}
+                  data-testid={`nav-tool-${item.id}`}
                   aria-current={activeTab === item.id ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id as StudioTab)}
                   className={`rounded-xl border px-4 py-2 text-sm ${
@@ -128,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   {item.id === 'bands' ? (
                     <Music2 size={21} />
-                  ) : item.id === 'podcasts' ? (
+                  ) : item.id === 'pitch' ? (
                     <Mic size={21} />
                   ) : item.id === 'commercials' ? (
                     <Megaphone size={21} />

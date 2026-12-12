@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { RequestHandler, Request, Response, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { validateKindnessAndSafety } from '../../services/contentSafety';
@@ -34,6 +34,31 @@ import {
   scheduleEpisode,
 } from '../distribution/episodes';
 import { DELIVERIES, StoredWebhook, WEBHOOKS, sendTestPing, signPayload, validateWebhookUrl } from '../distribution/webhooks';
+import {
+  SOCIAL_PLATFORM_SPECS,
+  SOCIAL_SESSION_COOKIE,
+  SOCIAL_STATE_COOKIE,
+  buildSocialAuthorizeUrl,
+  consumeSocialOAuthState,
+  createSocialOAuthState,
+  deleteSocialSessionToken,
+  getSocialClientCredentials,
+  getSocialRedirectUri,
+  getSocialSessionStatus,
+  getSocialSessionToken,
+  isAllowedSocialOrigin,
+  isSocialOAuthPlatform,
+  parseCookieHeader,
+  renderSocialOAuthCallbackHtml,
+  saveSocialSessionToken,
+} from '../distribution/socialOAuth';
+import {
+  formatCaptionAndTags,
+  generateSeoCaptionPack,
+  normalizeHashtag,
+  type SocialPublishPlatform,
+  type StudioSourceKind,
+} from '../../utils/seoPack';
 import { isPubliclyVisible, tokenMatches } from '../governance';
 import { moderateForPublication } from '../moderation';
 import { newSecret, openSecret, sealSecret } from '../secrets';
@@ -762,6 +787,430 @@ export function registerDistributionRoutes(router: Router, h: GovernanceRouteHel
       res.json({ items: rows.reverse().slice(0, 50).map(toPublicPraise) });
     } catch (err) {
       next(err);
+    }
+  });
+
+  // ------------------------------------------------ 5-tag SEO caption generator (0 generations / unlimited)
+  const seoLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: h.limiterMessage('Too many SEO caption requests. Please wait a moment.'),
+  });
+
+  router.post('/api/distribution/seo-pack', seoLimiter, (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof b.title === 'string' ? clean(b.title).slice(0, 140) : '';
+    const scriptOrPrompt = typeof b.scriptOrPrompt === 'string' ? clean(b.scriptOrPrompt).slice(0, 4000) : '';
+    const genreOrPreset = typeof b.genreOrPreset === 'string' ? clean(b.genreOrPreset).slice(0, 120) : '';
+    const workspace: StudioSourceKind = b.workspace === 'pitch' ? 'pitch' : 'music';
+    const rawPlatform = typeof b.platform === 'string' ? b.platform : 'youtube';
+    const platform: SocialPublishPlatform =
+      rawPlatform === 'youtube' || rawPlatform === 'tiktok' || rawPlatform === 'instagram' || rawPlatform === 'embed'
+        ? rawPlatform
+        : 'youtube';
+    const durationLabel = typeof b.durationLabel === 'string' ? clean(b.durationLabel).slice(0, 20) : undefined;
+    const creatorHandle = typeof b.creatorHandle === 'string' ? clean(b.creatorHandle).slice(0, 40) : undefined;
+    const hasMergedVideo = Boolean(b.hasMergedVideo);
+
+    const safety = validateKindnessAndSafety(`${title} ${scriptOrPrompt}`);
+    if (!safety.valid) {
+      return apiError(res, 400, 'unsafe_input', safety.reason ?? 'Content did not pass safety guidelines.');
+    }
+
+    const pack = generateSeoCaptionPack({
+      title: title || (workspace === 'pitch' ? 'Studio Video Pitch' : 'Original Studio Track'),
+      scriptOrPrompt,
+      genreOrPreset,
+      workspace,
+      platform,
+      durationLabel,
+      hasMergedVideo,
+      creatorHandle,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ pack, generationsCharged: 0 });
+  });
+
+  // ------------------------------------------------ Flow-through Social OAuth 2.0 (short-lived memory only)
+  const STATE_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/auth/social',
+  };
+
+  const SESSION_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/',
+  };
+
+  const socialPublishLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: h.limiterMessage('Too many social publish requests. Please wait a few minutes.'),
+  });
+
+  router.get('/api/social-oauth/status', (req, res) => {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const sid = cookies[SOCIAL_SESSION_COOKIE];
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      platforms: getSocialSessionStatus(sid),
+      tokenStorage: 'session-memory-only',
+    });
+  });
+
+  router.get('/api/social-oauth/:platform/url', (req, res) => {
+    const platform = req.params.platform;
+    if (!isSocialOAuthPlatform(platform)) {
+      return apiError(res, 400, 'invalid_platform', 'Supported OAuth platforms are youtube, tiktok, and instagram.');
+    }
+    const spec = SOCIAL_PLATFORM_SPECS[platform];
+    const redirectUri = getSocialRedirectUri(platform);
+    const { state, nonce, codeChallenge } = createSocialOAuthState(platform);
+    const url = buildSocialAuthorizeUrl(platform, state, codeChallenge);
+    if (!url) {
+      return res.status(200).json({
+        configured: false,
+        platform,
+        name: spec.name,
+        scope: spec.scope,
+        redirectUri,
+        requiredEnv: [spec.clientIdEnv, spec.clientSecretEnv],
+        eligibilityNote: spec.eligibilityNote,
+        message: `${spec.name} OAuth is not configured yet (${spec.clientIdEnv} / ${spec.clientSecretEnv}). Use Download MP4 + Copy Caption right now.`,
+      });
+    }
+
+    res.cookie(SOCIAL_STATE_COOKIE, nonce, {
+      ...STATE_COOKIE_OPTIONS,
+      maxAge: 10 * 60 * 1000,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      configured: true,
+      platform,
+      name: spec.name,
+      scope: spec.scope,
+      redirectUri,
+      url,
+    });
+  });
+
+  // Register BOTH with and without trailing slash so proxy/provider variations never 404.
+  router.get(['/auth/social/:platform/callback', '/auth/social/:platform/callback/'], async (req, res) => {
+    const platform = req.params.platform;
+    if (!isSocialOAuthPlatform(platform)) {
+      return res.status(400).type('text/plain').send('Unsupported OAuth platform.');
+    }
+
+    const error = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+    const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
+    const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const stateNonce = cookies[SOCIAL_STATE_COOKIE];
+
+    res.clearCookie(SOCIAL_STATE_COOKIE, STATE_COOKIE_OPTIONS);
+
+    const stateCheck = consumeSocialOAuthState(platform, state, stateNonce);
+    if (error || !code || !stateCheck.ok) {
+      return res
+        .status(400)
+        .type('html')
+        .send(renderSocialOAuthCallbackHtml(platform, false, error || 'Invalid or expired OAuth state'));
+    }
+
+    const spec = SOCIAL_PLATFORM_SPECS[platform];
+    const { clientId, clientSecret } = getSocialClientCredentials(platform);
+    if (!clientId || !clientSecret) {
+      return res
+        .status(400)
+        .type('html')
+        .send(renderSocialOAuthCallbackHtml(platform, false, `${spec.name} OAuth credentials are not configured.`));
+    }
+
+    try {
+      const form = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: getSocialRedirectUri(platform),
+        client_secret: clientSecret,
+      });
+      form.set(spec.clientIdParam ?? 'client_id', clientId);
+      if (stateCheck.codeVerifier) {
+        form.set('code_verifier', stateCheck.codeVerifier);
+      }
+
+      const tokenResp = await fetch(spec.tokenUrl, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form,
+        signal: AbortSignal.timeout(20_000),
+      });
+
+      const rawData = (await tokenResp.json().catch(() => ({}))) as Record<string, unknown>;
+      const nested = (rawData.data && typeof rawData.data === 'object' ? rawData.data : rawData) as Record<string, unknown>;
+      const accessToken = typeof nested.access_token === 'string' ? nested.access_token : '';
+      const expiresIn = typeof nested.expires_in === 'number' ? nested.expires_in : undefined;
+      const scope = typeof nested.scope === 'string' ? nested.scope : spec.scope;
+
+      if (!tokenResp.ok || !accessToken) {
+        const providerErr =
+          typeof rawData.error_description === 'string'
+            ? rawData.error_description
+            : typeof rawData.error === 'string'
+              ? rawData.error
+              : 'Token exchange failed';
+        return res.status(400).type('html').send(renderSocialOAuthCallbackHtml(platform, false, providerErr));
+      }
+
+      const existingSid = cookies[SOCIAL_SESSION_COOKIE];
+      const sessionId = existingSid && /^[a-f0-9]{64}$/.test(existingSid) ? existingSid : randomBytes(32).toString('hex');
+      saveSocialSessionToken(sessionId, platform, {
+        accessToken,
+        expiresInSeconds: expiresIn,
+        scope,
+        accountLabel: `${spec.shortLabel} session`,
+      });
+      res.cookie(SOCIAL_SESSION_COOKIE, sessionId, {
+        ...SESSION_COOKIE_OPTIONS,
+        maxAge: 2 * 60 * 60 * 1000,
+      });
+      return res.status(200).type('html').send(renderSocialOAuthCallbackHtml(platform, true));
+    } catch (err) {
+      console.error(`Social OAuth callback error (${platform}):`, err);
+      // Avoid 502/503/504: AI Studio's Nginx proxy intercepts them with warmup.html.
+      return res.status(500).type('html').send(renderSocialOAuthCallbackHtml(platform, false, 'OAuth token exchange failed.'));
+    }
+  });
+
+  router.post('/api/social-oauth/:platform/disconnect', (req, res) => {
+    if (!isAllowedSocialOrigin(req.headers.origin)) {
+      return apiError(res, 403, 'forbidden_origin', 'Origin header did not match the studio origin.');
+    }
+    const platform = req.params.platform;
+    if (!isSocialOAuthPlatform(platform)) {
+      return apiError(res, 400, 'invalid_platform', 'Unsupported social platform.');
+    }
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const sid = cookies[SOCIAL_SESSION_COOKIE];
+    deleteSocialSessionToken(sid, platform);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, platforms: getSocialSessionStatus(sid) });
+  });
+
+  router.post('/api/social-oauth/:platform/publish', socialPublishLimiter, async (req, res) => {
+    if (!isAllowedSocialOrigin(req.headers.origin)) {
+      return apiError(res, 403, 'forbidden_origin', 'Origin header did not match the studio origin.');
+    }
+    const platform = req.params.platform;
+    if (!isSocialOAuthPlatform(platform)) {
+      return apiError(res, 400, 'invalid_platform', 'Unsupported social platform.');
+    }
+    const spec = SOCIAL_PLATFORM_SPECS[platform];
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const sid = cookies[SOCIAL_SESSION_COOKIE];
+    const token = getSocialSessionToken(sid, platform);
+
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof b.title === 'string' ? clean(b.title).slice(0, 100) : '';
+    const caption = typeof b.caption === 'string' ? clean(b.caption).slice(0, 2200) : '';
+    const tags = Array.isArray(b.tags)
+      ? b.tags
+          .map((t) => (typeof t === 'string' ? normalizeHashtag(t) : null))
+          .filter((t): t is string => Boolean(t))
+          .slice(0, 8)
+      : [];
+    const privacyStatus = b.privacyStatus === 'public' || b.privacyStatus === 'private' ? b.privacyStatus : 'unlisted';
+
+    if (!title) {
+      return apiError(res, 400, 'invalid_title', 'Provide a title before publishing.');
+    }
+    const safety = validateKindnessAndSafety(`${title}\n${caption}\n${tags.join(' ')}`);
+    if (!safety.valid) {
+      return apiError(res, 400, 'unsafe_input', safety.reason ?? 'Content did not pass safety guidelines.');
+    }
+
+    const fullDescription = formatCaptionAndTags(caption, tags);
+
+    if (!token) {
+      return res.status(200).json({
+        published: false,
+        fallbackToDownload: true,
+        platform,
+        reason: `No active ${spec.name} OAuth session in memory. Connect your account or use Download MP4 + Copy Caption right now.`,
+        preview: { title, description: fullDescription, tags },
+      });
+    }
+
+    try {
+      if (platform === 'youtube') {
+        const videoBase64 = typeof b.videoBase64 === 'string' ? b.videoBase64.trim() : '';
+        if (!videoBase64) {
+          return res.status(200).json({
+            published: false,
+            fallbackToDownload: true,
+            platform,
+            reason:
+              'YouTube Data API v3 requires a merged .mp4 or Audio Cover Video file to upload. Export your MP4 below or re-run with a video file ready.',
+            preview: { title, description: fullDescription, tags },
+          });
+        }
+        const videoBytes = Buffer.from(videoBase64, 'base64');
+        if (videoBytes.byteLength === 0 || videoBytes.byteLength > 28 * 1024 * 1024) {
+          return res.status(200).json({
+            published: false,
+            fallbackToDownload: true,
+            platform,
+            reason:
+              'Video exceeds the direct flow-through upload window (~28 MB). Use Download MP4 + Copy Caption to upload directly in YouTube Studio.',
+            preview: { title, description: fullDescription, tags },
+          });
+        }
+
+        const initRes = await fetch(
+          'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token.accessToken}`,
+              'Content-Type': 'application/json; charset=UTF-8',
+              'X-Upload-Content-Length': String(videoBytes.byteLength),
+              'X-Upload-Content-Type': 'video/mp4',
+            },
+            body: JSON.stringify({
+              snippet: {
+                title,
+                description: fullDescription,
+                tags: tags.map((t) => t.replace(/^#/, '')),
+                categoryId: '10',
+              },
+              status: {
+                privacyStatus,
+                selfDeclaredMadeForKids: false,
+              },
+            }),
+            signal: AbortSignal.timeout(25_000),
+          }
+        );
+
+        const uploadLocation = initRes.headers.get('location');
+        if (!initRes.ok || !uploadLocation) {
+          return res.status(200).json({
+            published: false,
+            fallbackToDownload: true,
+            platform,
+            reason: `Your YouTube account returned HTTP ${initRes.status} (channel upload eligibility or quota check needed). Use Download MP4 + Copy Caption to upload cleanly.`,
+            preview: { title, description: fullDescription, tags },
+          });
+        }
+
+        const uploadRes = await fetch(uploadLocation, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${token.accessToken}`,
+            'Content-Type': 'video/mp4',
+            'Content-Length': String(videoBytes.byteLength),
+          },
+          body: videoBytes,
+          signal: AbortSignal.timeout(60_000),
+        });
+        const uploaded = (await uploadRes.json().catch(() => ({}))) as { id?: string };
+        if (!uploadRes.ok || !uploaded.id) {
+          return res.status(200).json({
+            published: false,
+            fallbackToDownload: true,
+            platform,
+            reason: `YouTube upload did not complete (HTTP ${uploadRes.status}). Use Download MP4 + Copy Caption instead.`,
+            preview: { title, description: fullDescription, tags },
+          });
+        }
+        return res.status(200).json({
+          published: true,
+          fallbackToDownload: false,
+          platform,
+          videoId: uploaded.id,
+          url: `https://youtu.be/${encodeURIComponent(uploaded.id)}`,
+          embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(uploaded.id)}`,
+          preview: { title, description: fullDescription, tags },
+        });
+      }
+
+      if (platform === 'tiktok') {
+        const initRes = await fetch('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token.accessToken}`,
+            'Content-Type': 'application/json; charset=UTF-8',
+          },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!initRes.ok) {
+          return res.status(200).json({
+            published: false,
+            fallbackToDownload: true,
+            platform,
+            reason:
+              'Your TikTok account is not eligible for direct Content Posting API submission yet (or app audit is pending). Use Download MP4 + Copy Caption to post immediately.',
+            preview: { title, description: fullDescription, tags },
+          });
+        }
+        return res.status(200).json({
+          published: false,
+          fallbackToDownload: true,
+          platform,
+          reason:
+            'TikTok creator session verified! Export your MP4 locally and upload to TikTok Creator Center or TikTok Inbox with your 1-click copied caption & 5 tags.',
+          preview: { title, description: fullDescription, tags },
+        });
+      }
+
+      // Instagram Reels (Graph API Creator/Business account eligibility check)
+      const igRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/accounts?fields=instagram_business_account&access_token=${encodeURIComponent(token.accessToken)}`,
+        { signal: AbortSignal.timeout(15_000) }
+      );
+      const igData = (await igRes.json().catch(() => ({}))) as {
+        data?: { instagram_business_account?: { id?: string } }[];
+      };
+      const igAccountId = igData.data?.find((p) => p.instagram_business_account?.id)?.instagram_business_account?.id;
+      if (!igRes.ok || !igAccountId) {
+        return res.status(200).json({
+          published: false,
+          fallbackToDownload: true,
+          platform,
+          reason:
+            'Instagram Graph API direct Reels publishing requires an Instagram Creator or Business account linked to a Facebook Page. Use Download MP4 + Copy Caption to post immediately.',
+          preview: { title, description: fullDescription, tags },
+        });
+      }
+      return res.status(200).json({
+        published: false,
+        fallbackToDownload: true,
+        platform,
+        igAccountId,
+        reason:
+          'Instagram Creator/Business account verified! Because Reels Graph API requires a publicly hosted HTTPS video URL, download your local MP4 and paste the copied caption & 5 tags into Instagram.',
+        preview: { title, description: fullDescription, tags },
+      });
+    } catch (err) {
+      console.warn(`Social direct publish fallback (${platform}):`, err);
+      return res.status(200).json({
+        published: false,
+        fallbackToDownload: true,
+        platform,
+        reason: `${spec.name} could not be reached right now. Use Download MP4 + Copy Caption for instant publishing.`,
+        preview: { title, description: fullDescription, tags },
+      });
     }
   });
 }

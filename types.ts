@@ -1,4 +1,14 @@
+export type SpotDurationSeconds = 30 | 45 | 60 | 90;
+export type SpotDuration = '30s' | '45s' | '60s' | '90s';
+export type StudioAudioMode = 'voiceover-only' | 'voiceover-jingle-bed' | 'custom-song';
+export type PitchToneId =
+  | 'punchy-app-pitch'
+  | 'warm-food-review'
+  | 'direct-response-ad'
+  | 'calm-walkthrough';
+
 export type Duration =
+  | SpotDuration
   | '3:50 Radio Master (Max)'
   | '2:48 Radio Single'
   | '2:15 Tight Single'
@@ -18,7 +28,7 @@ export type StudioTab =
   | 'singers'
   | 'acoustic'
   | 'stations'
-  | 'podcasts'
+  | 'pitch'
   | 'commercials'
   | 'holidays'
   | 'trending'
@@ -167,7 +177,11 @@ export interface SongResult {
     brandName: string;
     tagline: string;
     callToAction: string;
-    spotLength: '30s' | '60s';
+    spotLength: SpotDuration;
+    audioMode?: Exclude<StudioAudioMode, 'custom-song'>;
+    pitchTone?: string;
+    bedGenre?: string;
+    autoDucked?: boolean;
     pgVerified: boolean;
     storyboard: CommercialFrame[];
   };

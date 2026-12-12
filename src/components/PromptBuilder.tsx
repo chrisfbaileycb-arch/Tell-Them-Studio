@@ -12,6 +12,7 @@
 import React, { useState } from 'react';
 import { Icons, PROMPT_HELPER_CONFIG } from '../../constants';
 import { getRandomItem } from '../utils/helpers';
+import { promptTimestampsForDuration, type SpotDurationSeconds } from '../utils/pitchWriter';
 
 export interface HelperSection {
   id: string;
@@ -34,6 +35,7 @@ interface PromptBuilderProps {
   selectedImages: { data: string, mimeType: string, previewUrl: string }[];
   onImageSelect: () => void;
   onImageRemove: (index: number) => void;
+  maxDurationSeconds?: SpotDurationSeconds;
 }
 
 export const PromptBuilder: React.FC<PromptBuilderProps> = ({
@@ -44,7 +46,8 @@ export const PromptBuilder: React.FC<PromptBuilderProps> = ({
   setActiveSelector,
   selectedImages,
   onImageSelect,
-  onImageRemove
+  onImageRemove,
+  maxDurationSeconds = 90
 }) => {
   const [customInputValue, setCustomInputValue] = useState('');
 
@@ -61,16 +64,17 @@ export const PromptBuilder: React.FC<PromptBuilderProps> = ({
    * Adds a new section to the prompt helper.
    */
   const addHelperSection = () => {
+    const validTimestamps = promptTimestampsForDuration(maxDurationSeconds);
     const lastSection = helperSections[helperSections.length - 1];
-    let nextTime = "0:30";
+    let nextTime = validTimestamps[0] || '0:15';
     
     if (lastSection && lastSection.timestamp) {
       const parts = lastSection.timestamp.split(':');
       if (parts.length === 2) {
         const currentTotalSeconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
-        const nextTotalSeconds = currentTotalSeconds + 30;
+        const nextTotalSeconds = Math.min(maxDurationSeconds - 5, currentTotalSeconds + 15);
         const nextMins = Math.floor(nextTotalSeconds / 60);
-        const nextSecs = nextTotalSeconds % 60;
+        const nextSecs = Math.max(0, nextTotalSeconds % 60);
         nextTime = `${nextMins}:${nextSecs.toString().padStart(2, '0')}`;
       }
     }
@@ -97,7 +101,7 @@ export const PromptBuilder: React.FC<PromptBuilderProps> = ({
     const options = type === 'mood' ? PROMPT_HELPER_CONFIG.moods : 
                     type === 'gender' ? PROMPT_HELPER_CONFIG.genders : 
                     type === 'theme' ? PROMPT_HELPER_CONFIG.themes : 
-                    type === 'timestamp' ? PROMPT_HELPER_CONFIG.timestamps :
+                    type === 'timestamp' ? promptTimestampsForDuration(maxDurationSeconds) :
                     type === 'bpm' ? PROMPT_HELPER_CONFIG.bpms :
                     PROMPT_HELPER_CONFIG.scales;
                     

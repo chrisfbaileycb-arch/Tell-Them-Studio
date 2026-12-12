@@ -2,6 +2,14 @@
  * Progressive enhancement for the marketing pages. Plain DOM code, no framework: every page
  * is readable and navigable without it.
  */
+import {
+  ALL_ACCESS_PRO_PLAN,
+  ANNUAL_FIRST_TERM_CAPACITY,
+  ANNUAL_RENEWAL_MONTHS,
+  annualPerMonth,
+  formatAnnualRenewalNotice,
+  formatUsd,
+} from '../config/plans';
 
 // ------------------------------------------------------------------------- phone menu
 const navToggle = document.querySelector<HTMLButtonElement>('.nav-toggle');
@@ -199,16 +207,201 @@ async function loadCommunityFeed(): Promise<void> {
 }
 void loadCommunityFeed();
 
-// ------------------------------------------------------- pricing: monthly / yearly view
+// ------------------------------------------------------- pricing: monthly / yearly view & Stripe checkout
+
 const billingButtons = document.querySelectorAll<HTMLButtonElement>('.billing-toggle button');
-billingButtons.forEach((button) => {
-  button.addEventListener('click', () => {
-    const mode = button.dataset.billing === 'annual' ? 'annual' : 'monthly';
-    billingButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
-    document.querySelectorAll<HTMLElement>('[data-monthly][data-annual]').forEach((el) => {
-      el.textContent = (mode === 'annual' ? el.dataset.annual : el.dataset.monthly) ?? '';
+const planCheckoutBtn = document.querySelector<HTMLButtonElement>('[data-checkout-plan]');
+const planCheckoutStatus = document.querySelector<HTMLElement>('[data-checkout-status="plan"]');
+const topupCheckoutBtn = document.querySelector<HTMLButtonElement>('[data-checkout-topup]');
+const topupCheckoutStatus = document.querySelector<HTMLElement>('[data-checkout-status="topup"]');
+const renewalCalloutEl = document.querySelector<HTMLElement>('[data-annual-renewal-callout]');
+const annualCapacityEl = document.querySelector<HTMLElement>('[data-annual-capacity-note]');
+
+let activeBillingMode: 'monthly' | 'annual' = 'monthly';
+
+function applyDynamicAnnualCopy(): void {
+  const now = new Date();
+  const dynamicNotice = formatAnnualRenewalNotice(now);
+  const perMo = formatUsd(annualPerMonth(ALL_ACCESS_PRO_PLAN) ?? 28.5);
+  const dynamicCapacity = `${ANNUAL_FIRST_TERM_CAPACITY} generations across ${ANNUAL_RENEWAL_MONTHS} months (${ALL_ACCESS_PRO_PLAN.credits}/mo resetting every billing cycle · ~${perMo}/mo)`;
+
+  if (renewalCalloutEl) {
+    renewalCalloutEl.dataset.annual = dynamicNotice;
+    if (activeBillingMode === 'annual') {
+      renewalCalloutEl.textContent = dynamicNotice;
+    }
+  }
+  if (annualCapacityEl) {
+    annualCapacityEl.dataset.annual = dynamicCapacity;
+    if (activeBillingMode === 'annual') {
+      annualCapacityEl.textContent = dynamicCapacity;
+    }
+  }
+}
+
+function setPricingMode(mode: 'monthly' | 'annual'): void {
+  activeBillingMode = mode;
+  billingButtons.forEach((btn) =>
+    btn.setAttribute('aria-pressed', String((btn.dataset.billing === 'annual' ? 'annual' : 'monthly') === mode))
+  );
+  applyDynamicAnnualCopy();
+  document.querySelectorAll<HTMLElement>('[data-monthly][data-annual]').forEach((el) => {
+    el.textContent = (mode === 'annual' ? el.dataset.annual : el.dataset.monthly) ?? '';
+  });
+  if (renewalCalloutEl) {
+    renewalCalloutEl.classList.toggle('is-annual', mode === 'annual');
+  }
+  if (planCheckoutBtn) {
+    planCheckoutBtn.dataset.interval = mode;
+  }
+}
+
+if (billingButtons.length > 0) {
+  applyDynamicAnnualCopy();
+  billingButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      setPricingMode(button.dataset.billing === 'annual' ? 'annual' : 'monthly');
     });
   });
-});
+}
+
+function renderStatusMessage(
+  container: HTMLElement | null,
+  tone: 'success' | 'info' | 'error',
+  text: string,
+  studioLinkLabel?: string
+): void {
+  if (!container) return;
+  container.hidden = false;
+  container.dataset.tone = tone;
+  container.replaceChildren();
+  const span = document.createElement('span');
+  span.textContent = text;
+  container.append(span);
+  if (studioLinkLabel) {
+    container.append(' ');
+    const a = document.createElement('a');
+    a.href = '/studio';
+    a.textContent = studioLinkLabel;
+    container.append(a);
+  }
+}
+
+if (planCheckoutBtn) {
+  planCheckoutBtn.addEventListener('click', async () => {
+    const interval = activeBillingMode;
+    planCheckoutBtn.disabled = true;
+    const prevLabel = planCheckoutBtn.textContent;
+    planCheckoutBtn.textContent = 'Opening Checkout…';
+    try {
+      const res = await fetch('/api/create-checkout-session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ interval, returnPath: '/pricing' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        mode?: string;
+        url?: string;
+        message?: string;
+        error?: string;
+      } | null;
+
+      if (!res.ok) {
+        renderStatusMessage(
+          planCheckoutStatus,
+          'error',
+          data?.error || 'Could not start Stripe Checkout right now. Please try again.'
+        );
+      } else if (data?.mode === 'live' && data.url) {
+        window.location.assign(data.url);
+        return;
+      } else {
+        renderStatusMessage(
+          planCheckoutStatus,
+          'success',
+          data?.message || 'Preview Checkout ready.',
+          'Open Studio →'
+        );
+      }
+    } catch {
+      renderStatusMessage(planCheckoutStatus, 'error', 'Could not reach the billing server right now.');
+    } finally {
+      planCheckoutBtn.disabled = false;
+      if (prevLabel) planCheckoutBtn.textContent = prevLabel;
+    }
+  });
+}
+
+if (topupCheckoutBtn) {
+  topupCheckoutBtn.addEventListener('click', async () => {
+    topupCheckoutBtn.disabled = true;
+    const prevLabel = topupCheckoutBtn.textContent;
+    topupCheckoutBtn.textContent = 'Opening Top-Up Checkout…';
+    try {
+      const res = await fetch('/api/create-topup-session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ packs: 1, returnPath: '/pricing' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        mode?: string;
+        url?: string;
+        message?: string;
+        error?: string;
+      } | null;
+
+      if (!res.ok) {
+        renderStatusMessage(
+          topupCheckoutStatus,
+          'error',
+          data?.error || 'Could not start Top-Up Checkout right now.'
+        );
+      } else if (data?.mode === 'live' && data.url) {
+        window.location.assign(data.url);
+        return;
+      } else {
+        renderStatusMessage(
+          topupCheckoutStatus,
+          'success',
+          data?.message || 'Preview Top-Up Pack ready (+20 rollover generations).',
+          'Open Studio →'
+        );
+      }
+    } catch {
+      renderStatusMessage(topupCheckoutStatus, 'error', 'Could not reach the billing server right now.');
+    } finally {
+      topupCheckoutBtn.disabled = false;
+      if (prevLabel) topupCheckoutBtn.textContent = prevLabel;
+    }
+  });
+}
+
+// Show return banner after returning from Stripe Checkout (?checkout=success | canceled | topup-success)
+const searchParams = new URLSearchParams(window.location.search);
+const checkoutState = searchParams.get('checkout');
+if (checkoutState === 'success') {
+  const intervalParam = searchParams.get('interval') === 'annual' ? 'Annual (14 months included)' : 'Monthly';
+  renderStatusMessage(
+    planCheckoutStatus,
+    'success',
+    `All-Access Pro ${intervalParam} checkout completed! Your studio generations are ready.`,
+    'Open Studio →'
+  );
+} else if (checkoutState === 'topup-success') {
+  renderStatusMessage(
+    topupCheckoutStatus,
+    'success',
+    'Top-Up Pack payment completed! Your non-expiring rollover generations have been credited.',
+    'Open Studio →'
+  );
+} else if (checkoutState === 'canceled') {
+  renderStatusMessage(
+    planCheckoutStatus,
+    'info',
+    'Checkout was canceled — nothing was charged. You can still start with 3 free trial generations anytime.'
+  );
+}
 
 export {};

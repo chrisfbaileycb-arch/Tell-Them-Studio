@@ -7,7 +7,19 @@
  *
  * This module runs in Node only (build and dev server); never import it from browser code.
  */
-import { CREDIT_COSTS, PLANS, PRICING_STATUS, TOP_UP, annualPerMonth, annualSaving, songsPerMonth, type Plan } from '../config/plans';
+import {
+  ALL_ACCESS_PRO_PLAN,
+  ANNUAL_FIRST_TERM_CAPACITY,
+  ANNUAL_FREE_MONTHS,
+  ANNUAL_RENEWAL_MONTHS,
+  CREDIT_COSTS,
+  FREE_TRIAL_GENERATIONS,
+  PRICING_STATUS,
+  TOP_UP,
+  annualPerMonth,
+  formatAnnualRenewalNotice,
+  formatUsd,
+} from '../config/plans';
 import { SITE } from '../config/site';
 
 const esc = (value: string): string =>
@@ -34,8 +46,6 @@ export const ICONS = {
 
 export const icon = (name: keyof typeof ICONS, cls?: string): string => svg(ICONS[name], cls);
 
-const money = (n: number): string => `$${n}`;
-
 // ---------------------------------------------------------------------------------- head
 
 /** Tags every marketing page needs. The `tt-head` marker is filled per request by the server. */
@@ -53,7 +63,6 @@ function siteHead(): string {
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
     '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">',
     '<link rel="stylesheet" href="/src/site/site.css">',
-    // Marks the page as script-enabled before first paint, so the phone menu never flashes open.
     "<script>document.documentElement.classList.add('js')</script>",
     '<meta name="tt-head" content="">',
   ].join('\n    ');
@@ -70,7 +79,7 @@ function siteHeader(page: string): string {
         <a class="wordmark" href="/" aria-label="${esc(SITE.name)} home">${icon('audioLines', 'wordmark-icon')}<span>${esc(SITE.name)}</span></a>
         <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">${icon('menu')}<span>Menu</span></button>
         <nav id="site-nav" class="site-nav" aria-label="Site">
-          ${link('/#formats', 'What you can make')}
+          ${link('/#formats', 'Two Studios')}
           ${link('/#how', 'How it works')}
           ${link('/pricing', 'Pricing', 'pricing')}
           ${link('/showcase', 'Showcase')}
@@ -85,19 +94,19 @@ function siteFooter(): string {
       <div class="wrap site-footer-grid">
         <div class="site-footer-brand">
           <a class="wordmark" href="/">${icon('audioLines', 'wordmark-icon')}<span>${esc(SITE.name)}</span></a>
-          <p>${esc(SITE.tagline)} Original music, podcasts and radio spots from a few words, always labeled as AI-made.</p>
+          <p>${esc(SITE.tagline)} Social Music &amp; Jingle Studio + Marketing &amp; Video Pitch Studio in one $39.95/month All-Access Pro membership.</p>
         </div>
         <nav aria-label="Product">
           <h2>Product</h2>
           <a href="/studio">Studio</a>
           <a href="/showcase">Community showcase</a>
-          <a href="/pricing">Pricing</a>
+          <a href="/pricing">All-Access Pro Pricing</a>
         </nav>
-        <nav aria-label="Make">
-          <h2>Make</h2>
-          <a href="/studio#bands">A song</a>
-          <a href="/studio#podcasts">A podcast</a>
-          <a href="/studio#commercials">A radio spot</a>
+        <nav aria-label="Studios">
+          <h2>Two Studios</h2>
+          <a href="/studio#bands">Social Music &amp; Jingle Studio</a>
+          <a href="/studio#pitch">Marketing &amp; Video Pitch Studio</a>
+          <a href="/studio#commercials">Commercial Audio Spots</a>
         </nav>
         <nav aria-label="Legal">
           <h2>Legal</h2>
@@ -107,90 +116,122 @@ function siteFooter(): string {
         </nav>
       </div>
       <div class="wrap site-footer-base">
-        <p>&copy; ${new Date().getFullYear()} ${esc(SITE.legal.entityName || SITE.name)}. Music and voices are generated with Google's Gemini and Lyria models.</p>
+        <p>&copy; ${new Date().getFullYear()} ${esc(SITE.legal.entityName || SITE.name)}. Music, voice pitches, and video muxing built for creators and local businesses.</p>
       </div>
     </footer>`;
 }
 
 // ------------------------------------------------------------------------------- pricing
 
-function planPrice(plan: Plan): string {
-  const perMonth = annualPerMonth(plan);
-  const annualAttrs =
-    perMonth === null
-      ? ''
-      : ` data-monthly="${money(plan.monthly)}" data-annual="${money(perMonth)}"`;
-  const billingAttrs =
-    plan.annual === null
-      ? ''
-      : ` data-monthly="Billed monthly" data-annual="${money(plan.annual)} billed yearly, save ${annualSaving(plan)}%"`;
-  const billing = plan.monthly === 0 ? 'No card needed' : plan.annual === null ? 'Billed monthly' : 'Billed monthly';
-  return `<p class="plan-price"><span class="plan-amount"${annualAttrs}>${money(plan.monthly)}</span><span class="plan-per">/month</span></p>
-          <p class="plan-billing"${billingAttrs}>${billing}</p>`;
-}
-
-function planCta(plan: Plan): string {
-  if (plan.id === 'free') return '<a class="btn btn-primary" href="/studio">Start free</a>';
-  return PRICING_STATUS.onSale
-    ? `<a class="btn btn-secondary" href="/studio">Choose ${esc(plan.name)}</a>`
-    : '<span class="btn btn-disabled" aria-disabled="true">Coming soon</span>';
-}
-
 function pricingCards(): string {
-  const cards = PLANS.map(
-    (plan) => `<article class="plan${plan.recommended ? ' plan-recommended' : ''}" data-plan="${plan.id}">
-          ${plan.recommended ? '<p class="plan-flag">Recommended</p>' : ''}
-          <h3>${esc(plan.name)}</h3>
-          <p class="plan-tagline">${esc(plan.tagline)}</p>
-          ${planPrice(plan)}
-          <p class="plan-credits"><strong>${plan.credits} credits</strong> a month, about ${songsPerMonth(plan)} songs</p>
-          <ul class="plan-features">
+  const plan = ALL_ACCESS_PRO_PLAN;
+  const perMonthEq = annualPerMonth(plan) ?? 28.5;
+  const monthlyPrice = formatUsd(plan.monthly);
+  const annualPrice = `$${plan.annual ?? 399}`;
+  const monthlyBilling = `Billed monthly · ${plan.credits} audio generations per billing cycle · Cancel anytime`;
+  const annualBilling = formatAnnualRenewalNotice();
+  const monthlyCapacity = `${plan.credits} audio generations/month · Unlimited scripts, .mp4 muxing & 5-tag SEO`;
+  const annualCapacity = `${ANNUAL_FIRST_TERM_CAPACITY} generations across ${ANNUAL_RENEWAL_MONTHS} months (${plan.credits}/mo resetting every billing cycle · ~${formatUsd(perMonthEq)}/mo)`;
+  const entityName = SITE.legal.entityName || SITE.name;
+
+  return `<div class="plans plans-single" data-testid="all-access-pro-grid">
+        <article class="plan plan-recommended plan-hero" data-plan="pro" data-testid="all-access-pro-card">
+          <div class="plan-hero-head">
+            <div>
+              <p class="plan-flag">Everybody is a Pro · Single All-Access Plan</p>
+              <h3>${esc(plan.name)}</h3>
+              <p class="plan-tagline">${esc(plan.tagline)}</p>
+            </div>
+            <div class="plan-hero-price">
+              <p class="plan-price">
+                <span class="plan-amount" data-monthly="${monthlyPrice}" data-annual="${annualPrice}">${monthlyPrice}</span>
+                <span class="plan-per" data-monthly="/month" data-annual="/year">/month</span>
+              </p>
+              <p class="plan-billing" data-annual-renewal-callout data-testid="annual-renewal-callout" data-monthly="${esc(monthlyBilling)}" data-annual="${esc(annualBilling)}">${esc(monthlyBilling)}</p>
+              <p class="plan-capacity-note" data-annual-capacity-note data-monthly="${esc(monthlyCapacity)}" data-annual="${esc(annualCapacity)}">${esc(monthlyCapacity)}</p>
+              <p class="plan-trial-pill">Includes <strong>${FREE_TRIAL_GENERATIONS} free trial generations</strong> for new visitors — no card needed</p>
+            </div>
+          </div>
+
+          <div class="plan-pillars">
+            <div class="plan-pillar">
+              <h4>${icon('music')}<span>Social Music &amp; Jingle Studio</span></h4>
+              <p>30s/45s/60s/90s original songs (rock, hip-hop, pop, country, acoustic), custom sung jingles, 3-option lyric splicing, and social audio beds.</p>
+            </div>
+            <div class="plan-pillar">
+              <h4>${icon('mic')}<span>Marketing &amp; Video Pitch Studio</span></h4>
+              <p>30s/45s/60s/90s podcast-style single-narrator &amp; 2-host audio pitches, commercial walkthrough voiceovers, and browser <code>.mp4</code> video polishing via ElevenLabs.</p>
+            </div>
+          </div>
+
+          <p class="plan-credits">
+            <strong>${plan.credits} audio generations</strong> per billing cycle (<strong>${ANNUAL_FIRST_TERM_CAPACITY} total</strong> across the ${ANNUAL_RENEWAL_MONTHS}-month annual first term) · <strong>Unlimited (0 generations)</strong> script polishing, duration detection, browser <code>.mp4</code> muxing &amp; 5-tag SEO captions
+          </p>
+
+          <ul class="plan-features plan-features-two">
             ${plan.features.map((f) => `<li>${icon('check')}<span>${esc(f)}</span></li>`).join('\n            ')}
           </ul>
-          ${planCta(plan)}
-        </article>`
-  ).join('\n        ');
-  return `<div class="plans">
-        ${cards}
+
+          <div class="plan-hero-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-lg"
+              data-checkout-plan
+              data-interval="monthly"
+              data-testid="pricing-checkout-btn"
+              data-monthly="Subscribe Monthly (${monthlyPrice}/mo)"
+              data-annual="Subscribe Annual (${annualPrice} — ${ANNUAL_RENEWAL_MONTHS} Months)"
+            >Subscribe Monthly (${monthlyPrice}/mo)</button>
+            <a class="btn btn-secondary btn-lg" href="/studio">Start with ${FREE_TRIAL_GENERATIONS} Free Trial Generations</a>
+          </div>
+          <p class="plan-checkout-note">Promotion codes accepted at Stripe Checkout · Billed by ${esc(entityName)}.</p>
+          <div class="checkout-status" data-checkout-status="plan" data-testid="pricing-checkout-status" role="status" hidden></div>
+        </article>
       </div>`;
 }
 
-/** Short version for the landing page: name, price and allowance only. */
+/** Short version for the landing page: unified All-Access Pro card + trial + top-up summary. */
 function pricingCompact(): string {
-  return `<div class="plans-compact">
-        ${PLANS.map(
-          (plan) => `<a class="plan-mini${plan.recommended ? ' plan-recommended' : ''}" href="/pricing" data-plan="${plan.id}">
-          <span class="plan-mini-name">${esc(plan.name)}</span>
-          <span class="plan-mini-price">${money(plan.monthly)}<small>/month</small></span>
-          <span class="plan-mini-credits">${plan.credits} credits, about ${songsPerMonth(plan)} songs</span>
-        </a>`
-        ).join('\n        ')}
+  const plan = ALL_ACCESS_PRO_PLAN;
+  return `<div class="plans-compact plans-compact-single">
+        <a class="plan-mini plan-recommended" href="/pricing" data-plan="pro">
+          <span class="plan-mini-name">Everybody is a Pro · ${esc(plan.name)}</span>
+          <span class="plan-mini-price">${formatUsd(plan.monthly)}<small>/month or $${plan.annual ?? 399}/year (2 months free · 14 months total)</small></span>
+          <span class="plan-mini-credits">${plan.credits} generations/month · ${FREE_TRIAL_GENERATIONS} free trial generations · ${formatUsd(TOP_UP.price)} Top-Up Pack (+${TOP_UP.credits} rollover generations)</span>
+        </a>
       </div>`;
 }
 
 function creditTable(): string {
   return `<table class="credit-table">
-        <caption>What one render uses</caption>
-        <thead><tr><th scope="col">You make</th><th scope="col">Credits</th></tr></thead>
+        <caption>Generation metering</caption>
+        <thead><tr><th scope="col">Studio action</th><th scope="col">Generations</th></tr></thead>
         <tbody>
-          ${CREDIT_COSTS.map((c) => `<tr><th scope="row">${esc(c.label)}</th><td>${c.credits}</td></tr>`).join('\n          ')}
-          <tr><th scope="row">Lyric or visualizer video export</th><td>Free</td></tr>
-          <tr><th scope="row">Editing, splicing and reordering lyrics you already have</th><td>Free</td></tr>
-          <tr><th scope="row">A render that falls back to a labeled placeholder</th><td>Refunded</td></tr>
+          ${CREDIT_COSTS.map((c) => `<tr><th scope="row">${esc(c.label)}</th><td>${c.credits === 0 ? '0 (Unlimited)' : `${c.credits} generation`}</td></tr>`).join('\n          ')}
+          <tr><th scope="row">Browser .mp4 video duration detection &amp; lossless -c:v copy muxing</th><td>0 (Unlimited)</td></tr>
+          <tr><th scope="row">Editable 5-tag SEO caption pack (#TellThemStudio at #5) &amp; OAuth publishing</th><td>0 (Unlimited)</td></tr>
+          <tr><th scope="row">Failed render or demo fallback</th><td>0 (Auto-refunded)</td></tr>
         </tbody>
       </table>`;
 }
 
 function topUp(): string {
-  return `<p class="topup"><strong>Need a few more?</strong> A one-time pack of ${TOP_UP.credits} credits is ${money(TOP_UP.price)}, with no subscription. Pack credits stay valid for ${TOP_UP.validMonths} months.</p>`;
+  return `<div class="topup topup-card" data-testid="topup-pack-card">
+        <div>
+          <p class="eyebrow">Rollover Top-Up Pack · Never Expires</p>
+          <h3>${formatUsd(TOP_UP.price)} Top-Up Pack (+${TOP_UP.credits} Generations)</h3>
+          <p>Need extra renders during a launch week? Add <strong>+${TOP_UP.credits} generations for ${formatUsd(TOP_UP.price)}</strong> in one click. Purchased generations <strong>never expire</strong>, <strong>roll over across billing cycles</strong>, and are drawn down only after your monthly ${ALL_ACCESS_PRO_PLAN.credits}-generation allowance is used.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" data-checkout-topup data-testid="pricing-topup-btn">Buy ${formatUsd(TOP_UP.price)} Top-Up (+${TOP_UP.credits} Gens)</button>
+        <div class="checkout-status" data-checkout-status="topup" data-testid="pricing-topup-status" role="status" hidden></div>
+      </div>`;
 }
 
-/** Monthly / yearly switch. The saving shown is the best one any plan offers. */
+/** Monthly ($39.95/mo) vs Annual ($399/yr — 2 Months Free, 14 Months Total) toggle. */
 function billingToggle(): string {
-  const best = Math.max(...PLANS.map(annualSaving));
-  return `<div class="billing-toggle" role="group" aria-label="Billing period">
-        <button type="button" data-billing="monthly" aria-pressed="true">Monthly</button>
-        <button type="button" data-billing="annual" aria-pressed="false">Yearly${best > 0 ? ` <small>save up to ${best}%</small>` : ''}</button>
+  return `<div class="billing-toggle" role="group" aria-label="Billing period" data-testid="pricing-billing-toggle">
+        <button type="button" data-billing="monthly" aria-pressed="true">${formatUsd(ALL_ACCESS_PRO_PLAN.monthly)}/month</button>
+        <button type="button" data-billing="annual" aria-pressed="false">$${ALL_ACCESS_PRO_PLAN.annual ?? 399}/year <small>${ANNUAL_FREE_MONTHS} Months Free, ${ANNUAL_RENEWAL_MONTHS} Months Total</small></button>
       </div>`;
 }
 
