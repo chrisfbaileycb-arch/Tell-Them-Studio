@@ -106,7 +106,7 @@ Tell Them Studio is engineered for **zero-local assumptions** and deploys direct
 | `CDN_BASE_URL` | No | — | Optional public CDN edge URL for `302` public audio redirects (`/api/creations/:id/audio`). |
 | `CDN_PURGE_WEBHOOK_URL` | No | — | Optional webhook URL triggered to invalidate cached audio keys upon deletion/revocation. |
 | `ALLOWED_ORIGINS` | No | Same-origin & preview hosts | Comma-separated list of additional allowed CORS origins. Cross-site requests from any other origin are refused; `*` must be set explicitly. |
-| `TRUST_PROXY` | No | `1` in production, off otherwise | Number of proxy hops in front of the app. Needed so rate limits are per visitor (not per platform proxy) and `https` is detected. Use `2` when a CDN sits in front of the platform proxy. |
+| `TRUST_PROXY` | No | `1` | Number of proxy hops in front of the app. Needed so rate limits are per visitor (not per platform proxy) and `https` is detected. Set `false`/`0` to disable, or `2` when a CDN sits in front of the platform proxy. |
 | `ADMIN_API_TOKEN` | No | — | Bearer token enabling `/api/admin/*` moderator queue and takedown endpoints. |
 
 ### Generation credits

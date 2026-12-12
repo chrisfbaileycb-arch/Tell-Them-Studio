@@ -29,6 +29,8 @@ import {
   useRenderReceipt,
 } from './src/server/credits';
 
+import { resolveTrustProxy } from './src/server/trustProxy';
+
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ quiet: true });
 const app = express();
@@ -36,17 +38,9 @@ app.disable('x-powered-by');
 const portFlag = process.argv.indexOf('--port');
 const PORT = Number(process.env.PORT || (portFlag >= 0 ? process.argv[portFlag + 1] : 3000));
 
-// Behind a platform proxy (Cloud Run, Render, Railway, Fly) the socket address is the proxy's,
-// so without this every visitor would share one rate-limit bucket. `TRUST_PROXY` is the number
-// of proxy hops in front of the app: 1 by default in production, off in development.
-function resolveTrustProxy(): number | boolean | string {
-  const raw = process.env.TRUST_PROXY?.trim().toLowerCase();
-  if (!raw) return process.env.NODE_ENV === 'production' ? 1 : false;
-  if (raw === 'false' || raw === '0') return false;
-  if (raw === 'true') return 1;
-  const hops = Number(raw);
-  return Number.isInteger(hops) && hops > 0 ? hops : raw;
-}
+// Behind a platform proxy (Cloud Run, AI Studio preview, Render, Railway, Fly) the socket address
+// is the proxy's, so without this express-rate-limit rejects X-Forwarded-For and every visitor
+// would share one bucket. Defaults to 1 hop; set TRUST_PROXY=false/0 to opt out or 2+ for CDNs.
 app.set('trust proxy', resolveTrustProxy());
 
 // Extra origins allowed to call the API with credentials. Same-origin requests and the hosted
