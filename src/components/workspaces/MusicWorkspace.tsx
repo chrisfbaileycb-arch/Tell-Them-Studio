@@ -4,6 +4,9 @@ import { CONFIG } from '../../config';
 import { MusicStudio } from '../MusicStudio';
 import { PromptBuilder, HelperSection } from '../PromptBuilder';
 import { GenreSamples } from '../CreativeWorkspace';
+import { LyricSplicer } from '../LyricSplicer';
+import { useDraft } from '../../hooks/useDraft';
+import { creditCost } from '../../config/plans';
 
 interface MusicWorkspaceProps {
   selectedBand: BandArchetype;
@@ -25,6 +28,8 @@ interface MusicWorkspaceProps {
   handleImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   removeImage: (index: number) => void;
   handleGenerate: () => void;
+  /** Renders a song with assembled lyrics through the normal song pipeline. */
+  generateWithLyrics: (lyrics: string, premise: string) => void;
   isGenerating: boolean;
   ipRespectConfirmed: boolean;
   setIpRespectConfirmed: (c: boolean) => void;
@@ -63,6 +68,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   handleImageUpload,
   removeImage,
   handleGenerate,
+  generateWithLyrics,
   isGenerating,
   ipRespectConfirmed,
   setIpRespectConfirmed,
@@ -80,9 +86,22 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   creatorHandle,
   onNavigateTab,
 }) => {
+  const [splicerOpen, setSplicerOpen] = useDraft('splicer-open', false);
+  const instrumental =
+    selectedBand === 'Singer-Free Instrumental' || vocalArrangement === 'Singer-Free (Record Your Own Voice)';
+  const renderCost = creditCost(duration === '0:30 Hook / Jingle' ? 'clip' : 'song');
+  const renderBlockedReason = CONFIG.IS_MAINTENANCE_MODE
+    ? 'The studio is in maintenance mode.'
+    : instrumental
+      ? 'Choose a vocal style (not Instrumental) so these lyrics are sung.'
+      : !ipRespectConfirmed
+        ? 'Confirm that you are creating original work (under "Fine-tune your sound") to render.'
+        : null;
   return (
     <>
       <MusicStudio
+        onOpenSplicer={() => setSplicerOpen(true)}
+        splicerOpen={splicerOpen}
         genre={selectedBand}
         onGenre={handleSelectBandArchetype}
         vocals={vocalArrangement}
@@ -131,6 +150,26 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
           />
         }
       />
+      {splicerOpen && (
+        <LyricSplicer
+          brief={prompt}
+          genre={selectedBand === 'Custom Genre' && customGenreName ? customGenreName : selectedBand}
+          vocals={vocalArrangement}
+          renderCost={renderCost}
+          renderBlockedReason={renderBlockedReason}
+          rendering={isGenerating}
+          onUseLyrics={(lyrics) => {
+            setCustomLyrics(lyrics);
+            setLyricsOption('Custom');
+          }}
+          onRender={(lyrics, premise) => {
+            setCustomLyrics(lyrics);
+            setLyricsOption('Custom');
+            generateWithLyrics(lyrics, premise);
+          }}
+          onClose={() => setSplicerOpen(false)}
+        />
+      )}
       <input
         className="hidden"
         ref={fileInputRef}

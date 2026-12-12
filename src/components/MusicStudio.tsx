@@ -1,6 +1,6 @@
 import { StudioPlayer } from './StudioPlayer';
 import React, { useRef, useState } from 'react';
-import { ArrowRight, AudioLines, ChevronDown, Download, Guitar, Headphones, Mic, Music2, Plus, Radio, Share2, Sparkles, Users, X } from 'lucide-react';
+import { ArrowRight, AudioLines, ChevronDown, Download, Guitar, Headphones, Mic, Music2, Plus, Radio, Share2, Shuffle, Sparkles, Users, X } from 'lucide-react';
 import type { BandArchetype, Duration, LyricsOption, SongResult, VocalArrangement } from '../../types';
 import { BAND_ARCHETYPES, VOCAL_ARRANGEMENTS, createUniqueSongArtworkSvg, describeSongPictureTheme } from '../../constants';
 import { describeGenerationFallback } from '../utils/generationFallback';
@@ -23,6 +23,9 @@ type Props = {
   onDownloadFeatured?: (result: SongResult) => void;
   onPublishFeatured?: (result: SongResult) => void;
   isFeaturedPublished?: boolean;
+  /** Opens the 3-option lyric studio (mix and match). */
+  onOpenSplicer?: () => void;
+  splicerOpen?: boolean;
 };
 const genres: { value: BandArchetype; label: string; icon: typeof Guitar }[] = [
   { value: 'Rock Band', label: 'Rock', icon: Guitar },
@@ -108,11 +111,12 @@ export function MusicStudio(p: Props) {
         <fieldset className="music-section lyrics-section"><legend>4. Lyrics</legend><div className="studio-chips lyrics-chips">
           <button type="button" aria-pressed={p.lyricsMode === 'Auto'} onClick={() => { p.onLyricsMode('Auto'); if (instrumental) p.onVocals('Lead Female + Band Backing'); }}><Sparkles size={18} />AI creates lyrics</button>
           <button type="button" aria-pressed={p.lyricsMode === 'Custom'} onClick={() => { p.onLyricsMode('Custom'); if (instrumental) p.onVocals('Lead Female + Band Backing'); }}><Mic size={18} />Enter your own lyrics</button>
+          {p.onOpenSplicer && <button type="button" aria-pressed={Boolean(p.splicerOpen)} onClick={() => { p.onLyricsMode('Custom'); if (instrumental) p.onVocals('Lead Female + Band Backing'); p.onOpenSplicer?.(); }}><Shuffle size={18} />Mix &amp; match 3 options</button>}
         </div></fieldset>
       </div>
       {p.lyricsMode === 'Custom' && <div className="music-section studio-lyrics-editor">
         <label htmlFor="custom-lyrics-box">Your lyrics</label>
-        <textarea id="custom-lyrics-box" aria-label="Custom lyrics" value={p.lyrics} onChange={e => p.onLyrics(e.target.value)} placeholder="[Verse]\nWrite or paste your own lyrics for the music you want to create…" />
+        <textarea id="custom-lyrics-box" aria-label="Custom lyrics" value={p.lyrics} onChange={e => p.onLyrics(e.target.value)} placeholder={"[Verse]\nWrite or paste your own lyrics for the music you want to create…"} />
         <LyricOwnershipNotice />
       </div>}
       <fieldset className="music-section length-section"><legend>5. Target length</legend><div className="studio-lengths">

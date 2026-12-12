@@ -24,9 +24,12 @@ export type CreditsState =
   | { status: 'ready'; balance: CreditBalance };
 
 let state: CreditsState = { status: 'unknown' };
+/** Bumped by every balance update, so a slower `/api/credits` reply never overwrites a newer one. */
+let version = 0;
 const listeners = new Set<() => void>();
 
 const setState = (next: CreditsState) => {
+  version++;
   state = next;
   listeners.forEach((l) => l());
 };
@@ -40,13 +43,15 @@ export function noteCredits(credits: unknown): void {
 }
 
 export async function refreshCredits(): Promise<CreditsState> {
+  const startedAt = version;
   try {
     const res = await fetch('/api/credits', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const data = res.ok ? await res.json().catch(() => null) : null;
+    if (version !== startedAt) return state;
     if (res.status === 401) {
       setState({ status: 'signed-out' });
-    } else if (res.ok) {
-      const data = await res.json().catch(() => null);
-      if (isBalance(data?.credits)) setState({ status: 'ready', balance: data.credits });
+    } else if (isBalance(data?.credits)) {
+      setState({ status: 'ready', balance: data.credits });
     }
   } catch {
     /* offline: keep whatever was last known */

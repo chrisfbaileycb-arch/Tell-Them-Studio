@@ -8,6 +8,7 @@ import { logFunctionCall } from '../utils/logger';
 import { createUniqueSongArtworkSvg } from '../../constants';
 import type { GenerationFallback } from '../../types';
 import { creditErrorFrom, noteCredits } from '../utils/creditsClient';
+import type { LyricOption } from '../utils/lyricSplicer';
 
 /**
  * Reads a metered generation response. Credit refusals (no session, no credits left) become a
@@ -143,4 +144,18 @@ export const requestCommercialGeneration = async (params: {
     body: JSON.stringify(params),
   });
   return readMetered<any>(res, 'Commercial generation failed');
+};
+
+/** One metered request (1 credit) for three spliceable lyric options. */
+export const requestLyricOptions = async (params: {
+  premise: string;
+  genre: string;
+  vocals: string;
+}): Promise<{ options: LyricOption[] }> => {
+  const res = await fetch('/api/lyric-options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return readMetered(res, 'Lyric writing failed');
 };
