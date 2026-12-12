@@ -79,7 +79,7 @@ export function StudioPlayer({
         genre: shareTrack.genre,
         kind: shareTrack.kind,
       }}
-      variant="dark"
+      variant="auto"
       compact
       testId="studio-player-share-link"
     />

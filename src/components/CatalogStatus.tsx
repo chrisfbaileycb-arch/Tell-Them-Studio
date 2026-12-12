@@ -162,7 +162,7 @@ export function CreditStatus({ className = '' }: { className?: string }) {
         disabled={busy}
         onClick={() => setBillingOpen(true)}
         data-testid="activate-pro-btn"
-        className="rounded-full border border-purple-500/60 bg-purple-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-purple-200 hover:bg-purple-900/70"
+        className="rounded-full border border-purple-500/60 bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-900 hover:bg-purple-200 dark:bg-purple-950/60 dark:text-purple-200 dark:hover:bg-purple-900/70"
       >
         {credits.status === 'ready' && credits.balance.planId === 'pro' ? 'Plan & Renewal' : 'Upgrade Pro (60/mo)'}
       </button>
@@ -173,20 +173,20 @@ export function CreditStatus({ className = '' }: { className?: string }) {
           onClick={() => void handleTopUp()}
           data-testid="topup-pack-btn"
           title="Add 20 non-expiring rollover generations ($10.00). Drawn down only after your monthly allowance reaches 0."
-          className="rounded-full border border-emerald-500/50 bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60"
+          className="rounded-full border border-emerald-500/50 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
         >
           +$10 Top-Up (+20)
         </button>
       )}
       {flash && (
-        <span role="status" data-testid="credit-flash" className="text-[11px] text-emerald-300">
+        <span role="status" data-testid="credit-flash" className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
           {flash}
         </span>
       )}
 
       {billingOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="studio-billing-title"
@@ -195,27 +195,27 @@ export function CreditStatus({ className = '' }: { className?: string }) {
             if (e.target === e.currentTarget) setBillingOpen(false);
           }}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+          <div className="studio-billing-dialog">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-purple-300">
+                <p className="studio-eyebrow">
                   Everybody is a Pro · {SITE.legal.entityName || 'Signal F Holdings LLC'}
                 </p>
-                <h2 id="studio-billing-title" className="mt-1 text-xl font-bold text-white">
+                <h2 id="studio-billing-title" className="mt-1 text-xl font-bold">
                   All-Access Pro Membership
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setBillingOpen(false)}
-                className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
+                className="studio-btn-secondary"
               >
                 Close
               </button>
             </div>
 
             <div
-              className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-1.5 sm:grid-cols-2"
+              className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-gray-200 p-1.5 sm:grid-cols-2"
               role="group"
               aria-label="Choose billing cadence"
             >
@@ -227,11 +227,11 @@ export function CreditStatus({ className = '' }: { className?: string }) {
                 className={`rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
                   selectedInterval === 'monthly'
                     ? 'bg-purple-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800'
+                    : 'hover:bg-gray-100'
                 }`}
               >
                 <div>{formatUsd(ALL_ACCESS_PRO_PLAN.monthly)}/month</div>
-                <div className="mt-0.5 text-[11px] font-normal opacity-80">60 generations/mo · Cancel anytime</div>
+                <div className="mt-0.5 text-[11px] font-normal opacity-85">60 generations/mo · Cancel anytime</div>
               </button>
               <button
                 type="button"
@@ -241,32 +241,32 @@ export function CreditStatus({ className = '' }: { className?: string }) {
                 className={`rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
                   selectedInterval === 'annual'
                     ? 'bg-purple-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800'
+                    : 'hover:bg-gray-100'
                 }`}
               >
                 <div>${ALL_ACCESS_PRO_PLAN.annual ?? 399}/year</div>
-                <div className="mt-0.5 text-[11px] font-normal text-emerald-300">
+                <div className="mt-0.5 text-[11px] font-normal opacity-90">
                   {ANNUAL_FREE_MONTHS} Months Free, {ANNUAL_RENEWAL_MONTHS} Months Total
                 </div>
               </button>
             </div>
 
-            <div className="mt-4 rounded-xl border border-purple-500/35 bg-purple-950/30 p-3.5 text-sm">
+            <div className="mt-4 rounded-xl border border-purple-500/40 p-3.5 text-sm">
               {selectedInterval === 'annual' ? (
                 <>
-                  <p className="font-semibold text-white" data-testid="studio-annual-renewal-notice">
+                  <p className="font-semibold" data-testid="studio-annual-renewal-notice">
                     {annualRenewalNotice}
                   </p>
-                  <p className="mt-1 text-xs text-slate-300">
+                  <p className="mt-1 text-xs opacity-80">
                     Includes {ANNUAL_FIRST_TERM_CAPACITY} generations across {ANNUAL_RENEWAL_MONTHS} months ({ALL_ACCESS_PRO_PLAN.credits}/mo resetting every billing cycle) across both the Social Music &amp; Jingle Studio and Marketing &amp; Video Pitch Studio.
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="font-semibold text-white">
+                  <p className="font-semibold">
                     Pay {formatUsd(ALL_ACCESS_PRO_PLAN.monthly)}/month — {ALL_ACCESS_PRO_PLAN.credits} audio generations per billing cycle
                   </p>
-                  <p className="mt-1 text-xs text-slate-300">
+                  <p className="mt-1 text-xs opacity-80">
                     Full access to both studios, unlimited browser .mp4 video muxing, 5-tag SEO captions, and flow-through OAuth publishing.
                   </p>
                 </>
@@ -291,13 +291,13 @@ export function CreditStatus({ className = '' }: { className?: string }) {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleTopUp()}
-                className="rounded-xl border border-emerald-500/50 bg-emerald-950/60 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-60"
+                className="studio-btn-secondary"
               >
                 {formatUsd(TOP_UP.price)} Top-Up (+{TOP_UP.credits})
               </button>
             </div>
 
-            <p className="mt-3 text-[11px] text-slate-400">
+            <p className="mt-3 text-[11px] opacity-75">
               Promotion codes are supported directly at Stripe Checkout. Need extra renders? Top-Up Packs never expire and draw down only after your monthly allowance reaches 0.
             </p>
           </div>

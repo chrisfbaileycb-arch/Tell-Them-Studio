@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { sanitizeApiBase, safeHttpUrl } from '../src/showcase/ShowcaseApp';
 
 test.describe('PWA Compliance & API Security Hardening', () => {
   test('Web App Manifest and PNG icons meet mobile & desktop installability standards', async ({ request }) => {
@@ -29,7 +28,7 @@ test.describe('PWA Compliance & API Security Hardening', () => {
   });
 
   test('HTML entry points include PWA manifest link and mobile/iOS meta tags', async ({ request }) => {
-    for (const route of ['/', '/studio', '/showcase']) {
+    for (const route of ['/', '/studio', '/pricing']) {
       const res = await request.get(route);
       expect(res.status(), route).toBe(200);
       const html = await res.text();
@@ -139,15 +138,8 @@ test.describe('PWA Compliance & API Security Hardening', () => {
     expect(badJson.status()).toBe(400);
     expect((await badJson.json()).code).toBe('invalid_json');
 
-    // 5. URL scheme sanitization in Showcase prevents javascript: XSS via ?apiBase
-    expect(sanitizeApiBase('javascript:alert(1)//')).toBe('');
-    expect(sanitizeApiBase('data:text/html,<script>alert(1)</script>')).toBe('');
-    expect(sanitizeApiBase('https://user:pass@example.com/api')).toBe('');
-    expect(sanitizeApiBase('https://catalog.example.com/')).toBe('https://catalog.example.com');
-    expect(safeHttpUrl('javascript:alert(1)')).toBe('#');
-    expect(safeHttpUrl('https://feeds.example.com/show.xml')).toBe('https://feeds.example.com/show.xml');
-
-    await page.goto('/showcase?apiBase=javascript:alert(1)//');
-    await expect(page.getByTestId('back-to-studio')).toHaveAttribute('href', '/studio');
+    // 5. Legacy /showcase path cleanly redirects to Private Library inside /studio
+    await page.goto('/showcase');
+    await expect(page).toHaveURL(/\/studio#library$/);
   });
 });

@@ -2,9 +2,9 @@
   "id": "/",
   "name": "Tell Them Studio",
   "short_name": "Tell Them",
-  "description": "A trend-setting social creation studio for building custom radio stations, multi-singer band tracks, scheduled mini-podcasts, craft commercials, and seasonal holiday hits.",
-  "theme_color": "#0d1422",
-  "background_color": "#0d1422",
+  "description": "Social Music & Jingle Studio plus Marketing & Video Pitch Studio for 30s-90s original audio, ElevenLabs voiceovers, browser .mp4 video muxing, and a private media library.",
+  "theme_color": "#090b10",
+  "background_color": "#090b10",
   "display": "standalone",
   "start_url": "/",
   "scope": "/",
@@ -32,17 +32,17 @@
   ],
   "shortcuts": [
     {
-      "name": "Open Music Studio",
+      "name": "Open Tell Them Studio",
       "short_name": "Studio",
-      "description": "Create original songs, podcasts, and radio spots",
+      "description": "Create 30s-90s original songs, jingles, and commercial voiceover pitches",
       "url": "/studio",
       "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Community Showcase",
-      "short_name": "Showcase",
-      "description": "Listen to published tracks and podcasts",
-      "url": "/showcase",
+      "name": "My Private Library",
+      "short_name": "Library",
+      "description": "Play, search, and download your saved songs, voiceovers, and .mp4 videos",
+      "url": "/studio#library",
       "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

@@ -85,10 +85,10 @@ export default defineConfig(() => {
                 icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
               },
               {
-                name: 'Community Showcase',
-                short_name: 'Showcase',
-                description: 'Listen to published tracks and podcasts',
-                url: '/showcase',
+                name: 'My Library',
+                short_name: 'Library',
+                description: 'Open your private songs, voiceovers, and muxed videos',
+                url: '/studio#library',
                 icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
               },
             ],
@@ -149,9 +149,8 @@ export default defineConfig(() => {
             refunds: page('refunds.html'),
             share: page('share.html'),
             notFound: page('404.html'),
-            // Applications.
+            // Studio application.
             studio: page('studio.html'),
-            showcase: page('showcase.html'),
           },
         },
       },

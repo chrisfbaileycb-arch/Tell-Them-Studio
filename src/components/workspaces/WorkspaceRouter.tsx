@@ -2,14 +2,12 @@ import React from 'react';
 import { StudioTab } from '../../../types';
 import { useStudioState } from '../../hooks/useStudioState';
 import { usePlayback } from '../../context/PlaybackContext';
-import { PublicCommunityShowcase } from '../PublicCommunityShowcase';
+import { PrivateLibraryVault } from '../PrivateLibraryVault';
 import { CreativeWorkspace } from '../CreativeWorkspace';
 import { MusicWorkspace } from './MusicWorkspace';
-import { StationsWorkspace } from './StationsWorkspace';
 import { PitchStudioWorkspace } from './PitchStudioWorkspace';
 import { CommercialWorkspace } from './CommercialWorkspace';
 import { HolidayWorkspace } from './HolidayWorkspace';
-import { TrendingView } from '../TrendingView';
 import { StudioGallery } from './StudioGallery';
 
 interface WorkspaceRouterProps {
@@ -23,26 +21,21 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
   activeTab,
   setActiveTab,
   studio,
-  playback,
 }) => {
   return (
     <>
-      {activeTab === 'listen' && (
-        <PublicCommunityShowcase
-          feed={studio.communityFeed}
-          feedSource={studio.communityFeedSource}
-          activeTrack={playback.persistentTrack}
-          isPlaying={playback.persistentPlaying}
-          currentTime={playback.persistentTime}
-          duration={playback.persistentDuration}
-          onPlayTrack={playback.handlePlayCommunityTrack}
-          onSeekTrack={playback.handleSeekCommunityTrack}
+      {activeTab === 'library' && (
+        <PrivateLibraryVault
+          owner={studio.creatorHandle}
+          sessionResults={studio.gen.results}
+          renderedPitch={studio.renderedPitchTrack}
+          onNavigateTab={setActiveTab}
         />
       )}
 
-      {(['listen', 'library', 'creative'] as string[]).includes(activeTab) && (
+      {activeTab === 'creative' && (
         <CreativeWorkspace
-          mode={activeTab as 'listen' | 'library' | 'creative'}
+          mode="creative"
           owner={studio.creatorHandle}
           onCreate={(band, brief) => {
             studio.handleSelectBandArchetype(band);
@@ -143,18 +136,6 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
         />
       )}
 
-      {activeTab === 'stations' && (
-        <StationsWorkspace
-          stations={studio.stations}
-          setStations={studio.setStations}
-          activeStationId={studio.activeStationId}
-          setActiveStationId={studio.setActiveStationId}
-          results={studio.gen.results}
-          creatorHandle={studio.creatorHandle}
-          setSafetyFeedback={studio.setSafetyFeedback}
-        />
-      )}
-
       {activeTab === 'pitch' && (
         <PitchStudioWorkspace
           creatorHandle={studio.creatorHandle}
@@ -243,21 +224,7 @@ export const WorkspaceRouter: React.FC<WorkspaceRouterProps> = ({
         <HolidayWorkspace onLoadHolidayTemplate={studio.handleLoadHolidayTemplate} />
       )}
 
-      {activeTab === 'trending' && (
-        <TrendingView
-          results={studio.gen.results}
-          onSelectTrend={({ bandType, prompt: trendPrompt }) => {
-            studio.handleSelectBandArchetype(bandType);
-            studio.setPrompt(trendPrompt);
-            studio.setIsHelperOpen(false);
-            setActiveTab('bands');
-          }}
-          onLoadHolidayTemplate={studio.handleLoadHolidayTemplate}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-        />
-      )}
-
-      {!['listen', 'library', 'creative'].includes(activeTab) && (
+      {!['library', 'creative'].includes(activeTab) && (
         <StudioGallery
           results={studio.gen.results}
           creatorHandle={studio.creatorHandle}

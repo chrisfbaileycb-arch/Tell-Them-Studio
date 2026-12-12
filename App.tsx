@@ -9,13 +9,14 @@ import { Navbar } from './src/components/Navbar';
 import { WorkspaceRouter } from './src/components/workspaces/WorkspaceRouter';
 import { HandoffModal } from './src/components/modals/HandoffModal';
 import { StandardsModal } from './src/components/modals/StandardsModal';
-import { PersistentCommunityPlayer } from './src/components/PublicCommunityShowcase';
+import { PersistentAudioBar } from './src/components/PersistentAudioBar';
 import { OfflineIndicator } from './src/components/PWAInstallButton';
 
 const normalizeRoute = (route: string): StudioTab => {
   if (route === 'singers' || route === 'acoustic' || route === 'create') return 'bands';
   if (route === 'podcasts' || route === 'pitch-studio' || route === 'promo') return 'pitch';
-  return ['bands', 'stations', 'pitch', 'commercials', 'holidays', 'trending', 'listen', 'library', 'creative'].includes(route)
+  if (route === 'listen' || route === 'showcase' || route === 'stations' || route === 'trending') return 'library';
+  return ['bands', 'pitch', 'commercials', 'holidays', 'library', 'creative'].includes(route)
     ? (route as StudioTab)
     : 'bands';
 };
@@ -110,7 +111,7 @@ const AppContent: React.FC = () => {
         onClose={() => studio.setIsStandardsModalOpen(false)}
       />
 
-      <PersistentCommunityPlayer
+      <PersistentAudioBar
         track={playback.persistentTrack}
         audioRef={playback.persistentAudioRef}
         isPlaying={playback.persistentPlaying}

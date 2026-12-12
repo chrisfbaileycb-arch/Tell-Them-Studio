@@ -17,37 +17,25 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+      (function(){try{var s=localStorage.getItem('tell-them-theme');var m=(s==='light'||s==='dark')?s:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');var r=document.documentElement;r.dataset.theme=m;r.classList.toggle('dark',m==='dark');r.style.colorScheme=m;}catch(e){document.documentElement.dataset.theme='dark';document.documentElement.classList.add('dark');}})();
+    </script>
     <style>
-        :root {
-            --background: 0 0% 100%;
-        }
         body {
             font-family: 'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            background-color: #ffffff;
-            color: #09090b;
+            background-color: var(--studio-bg, #0d1422);
+            color: var(--studio-text, #f6f1ed);
         }
         .font-geist {
             font-family: 'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
         }
         @keyframes fade-in {
-            0% {
-                opacity: 0;
-                transform: translateY(-10px);
-            }
-            100% {
-                opacity: 1;
-                transform: translateY(0);
-            }
+            0% { opacity: 0; transform: translateY(-10px); }
+            100% { opacity: 1; transform: translateY(0); }
         }
         @keyframes fade-up {
-            0% {
-                opacity: 0;
-                transform: translateY(16px);
-            }
-            100% {
-                opacity: 1;
-                transform: translateY(0);
-            }
+            0% { opacity: 0; transform: translateY(16px); }
+            100% { opacity: 1; transform: translateY(0); }
         }
         .animate-fade-in {
             animation: fade-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -56,7 +44,7 @@
             animation: fade-up 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
         .glass {
-            background: rgba(255, 255, 255, 0.82);
+            background: var(--studio-header-bg, rgba(13, 20, 34, 0.94));
             backdrop-filter: saturate(180%) blur(20px);
         }
         .apple-gradient {
@@ -69,29 +57,23 @@
             background: linear-gradient(135deg, #09090b 0%, #3b0764 100%);
         }
         .card-shadow {
-            box-shadow: 0 4px 24px rgba(0,0,0,0.04);
+            box-shadow: 0 4px 24px rgba(0,0,0,0.06);
         }
         .card-shadow:hover {
-            box-shadow: 0 10px 34px rgba(0,0,0,0.07);
+            box-shadow: 0 10px 34px rgba(0,0,0,0.1);
         }
-        input:focus, textarea:focus, select:focus {
-            outline: none;
-            border-color: #18181b;
-            box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
-        }
-        /* Custom Scrollbar */
         ::-webkit-scrollbar {
             width: 8px;
         }
         ::-webkit-scrollbar-track {
-            background: #f4f4f5;
+            background: transparent;
         }
         ::-webkit-scrollbar-thumb {
-            background: #d4d4d8;
+            background: rgba(148, 163, 184, 0.35);
             border-radius: 10px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: #a1a1aa;
+            background: rgba(148, 163, 184, 0.55);
         }
     </style>
 

@@ -13,7 +13,7 @@ export interface ShareTrackLinkProps {
   track: ShareTrackInput;
   label?: string;
   compact?: boolean;
-  variant?: 'dark' | 'light';
+  variant?: 'auto' | 'dark' | 'light';
   className?: string;
   testId?: string;
   ariaLabel?: string;
@@ -29,7 +29,7 @@ export const ShareTrackLink: React.FC<ShareTrackLinkProps> = ({
   track,
   label = 'Share',
   compact = false,
-  variant = 'dark',
+  variant = 'auto',
   className = '',
   testId,
   ariaLabel,
@@ -74,10 +74,14 @@ export const ShareTrackLink: React.FC<ShareTrackLinkProps> = ({
   const toneClass = confirmed
     ? variant === 'light'
       ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-      : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
+      : variant === 'dark'
+        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
+        : 'bg-emerald-50 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/50'
     : variant === 'light'
-      ? 'bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200'
-      : 'bg-white/10 hover:bg-white/20 text-slate-100 border border-white/15';
+      ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
+      : variant === 'dark'
+        ? 'bg-white/10 hover:bg-white/20 text-slate-100 border border-white/15'
+        : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-100 dark:border-white/15';
 
   return (
     <a
@@ -93,7 +97,13 @@ export const ShareTrackLink: React.FC<ShareTrackLinkProps> = ({
     >
       {confirmed ? (
         <Check
-          className={`w-3.5 h-3.5 shrink-0 ${variant === 'light' ? 'text-emerald-700' : 'text-emerald-300'}`}
+          className={`w-3.5 h-3.5 shrink-0 ${
+            variant === 'light'
+              ? 'text-emerald-700'
+              : variant === 'dark'
+                ? 'text-emerald-300'
+                : 'text-emerald-700 dark:text-emerald-300'
+          }`}
           aria-hidden="true"
         />
       ) : (

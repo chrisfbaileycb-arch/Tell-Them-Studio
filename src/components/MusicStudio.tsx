@@ -817,7 +817,7 @@ export function MusicStudio(p: Props) {
                 className="studio-btn-publish"
               >
                 <Share2 size={15} />
-                <span>{p.isFeaturedPublished ? 'Published to Community ✓' : 'Publish to Community'}</span>
+                <span>{p.isFeaturedPublished ? 'Saved to Library ✓' : 'Save to Library'}</span>
               </button>
             )}
           </div>

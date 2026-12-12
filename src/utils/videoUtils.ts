@@ -114,7 +114,7 @@ export async function exportAudioAsMp3(params: {
   audioUrl: string;
   title: string;
   onProgress?: (percent: number) => void;
-}): Promise<{ filename: string; format: "mp3" | "wav" }> {
+}): Promise<{ filename: string; format: "mp3" | "wav"; blob: Blob }> {
   const { audioUrl, title, onProgress } = params;
   const base = sanitizeDownloadBase(title, "TellThemStudio_Audio");
   onProgress?.(10);
@@ -124,9 +124,10 @@ export async function exportAudioAsMp3(params: {
     const filename = `${base}.mp3`;
     const copy = new Uint8Array(payload.bytes.byteLength);
     copy.set(payload.bytes);
-    triggerBlobDownload(new Blob([copy.buffer], { type: "audio/mpeg" }), filename);
+    const blob = new Blob([copy.buffer], { type: "audio/mpeg" });
+    triggerBlobDownload(blob, filename);
     onProgress?.(100);
-    return { filename, format: "mp3" };
+    return { filename, format: "mp3", blob };
   }
 
   try {
@@ -146,9 +147,10 @@ export async function exportAudioAsMp3(params: {
       const copy = new Uint8Array(raw.byteLength);
       copy.set(raw);
       const filename = `${base}.mp3`;
-      triggerBlobDownload(new Blob([copy.buffer], { type: "audio/mpeg" }), filename);
+      const blob = new Blob([copy.buffer], { type: "audio/mpeg" });
+      triggerBlobDownload(blob, filename);
       onProgress?.(100);
-      return { filename, format: "mp3" };
+      return { filename, format: "mp3", blob };
     } finally {
       ffmpeg.off("progress", onFfmpegProgress);
       await ffmpeg.deleteFile(inName).catch(() => {});
@@ -159,9 +161,10 @@ export async function exportAudioAsMp3(params: {
     const filename = `${base}.wav`;
     const copy = new Uint8Array(payload.bytes.byteLength);
     copy.set(payload.bytes);
-    triggerBlobDownload(new Blob([copy.buffer], { type: payload.mime }), filename);
+    const blob = new Blob([copy.buffer], { type: payload.mime });
+    triggerBlobDownload(blob, filename);
     onProgress?.(100);
-    return { filename, format: "wav" };
+    return { filename, format: "wav", blob };
   }
 }
 

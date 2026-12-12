@@ -1,9 +1,10 @@
 import React from 'react';
-import { AudioLines, Music2, Mic, Megaphone, Sparkles } from 'lucide-react';
+import { AudioLines, FolderLock, Mic, Moon, Music2, Sun } from 'lucide-react';
 import { StudioTab } from '../../types';
 import { Icons } from '../../constants';
-import { CatalogStatus, CreditStatus, ListenPreviewNote } from './CatalogStatus';
+import { CreditStatus } from './CatalogStatus';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useTheme } from '../hooks/useTheme';
 
 interface NavbarProps {
   activeTab: StudioTab;
@@ -40,116 +41,101 @@ export const Navbar: React.FC<NavbarProps> = ({
   communityNotice,
   setCommunityNotice,
 }) => {
+  const { theme, toggle } = useTheme();
+
   return (
     <>
       {/* Top Navigation Bar — Strict 3-Zone Contract */}
-      <header className="sticky top-0 z-50 glass border-b border-gray-200/70 min-h-16 py-3 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Zone 1: Single text element wordmark */}
+      <header className="sticky top-0 z-50 glass border-b min-h-16 py-3 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+        {/* Zone 1: Wordmark */}
         <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            setActiveTab('bands');
-          }}
+          href="/"
           className="studio-wordmark"
+          title="Back to Tell Them Studio home"
         >
-          <AudioLines size={36} strokeWidth={2.3} aria-hidden="true" />Tell Them Studio
+          <AudioLines size={32} strokeWidth={2.3} aria-hidden="true" />
+          <span>Tell Them Studio</span>
         </a>
 
+        {/* Zone 2: Simplified Main Navigation (Create | My Library) */}
         <nav aria-label="Main navigation" className="order-3 w-full sm:order-none sm:w-auto flex flex-wrap gap-2 text-sm">
           {[
-            { label: 'Create', tab: 'bands', active: isCreate },
-            { label: 'My Library', tab: 'library', active: activeTab === 'library' },
-            { label: 'Listen', tab: 'listen', active: !isCreate && activeTab !== 'library' },
+            { label: 'Create', tab: 'bands' as StudioTab, active: isCreate },
+            { label: 'My Library', tab: 'library' as StudioTab, active: activeTab === 'library' },
           ].map((item) => (
             <button
               key={item.tab}
+              type="button"
+              data-testid={`nav-main-${item.tab}`}
               aria-current={item.active ? 'page' : undefined}
-              onClick={() => setActiveTab(item.tab as StudioTab)}
-              className={`rounded-xl px-3 py-2 font-semibold ${
-                item.active ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'
-              }`}
+              onClick={() => setActiveTab(item.tab)}
             >
               {item.label}
             </button>
           ))}
         </nav>
 
-        {/* Zone 3: Primary actions + PWA install */}
-        <div className="studio-header-actions flex items-center gap-2 shrink-0">
+        {/* Zone 3: Theme Switcher + All-Access Pro + Library + Guidelines */}
+        <div className="studio-header-actions">
           <PWAInstallButton variant="light" />
-          <a
-            href="/pricing"
-            data-testid="nav-open-pricing"
-            className="px-3 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors whitespace-nowrap"
+          <button
+            type="button"
+            onClick={toggle}
+            data-testid="studio-theme-toggle"
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'light'}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="studio-theme-btn"
           >
+            {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+          <a href="/pricing" data-testid="nav-open-pricing">
             All-Access Pro
           </a>
-          <a
-            href="/showcase"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="nav-open-showcase"
-            className="px-3 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors whitespace-nowrap"
-          >
-            Showcase ↗
-          </a>
           <button
+            type="button"
+            data-testid="nav-open-library"
+            onClick={() => setActiveTab('library')}
+            className="inline-flex items-center gap-1.5"
+          >
+            <FolderLock size={14} aria-hidden="true" />
+            <span>Library</span>
+          </button>
+          <button
+            type="button"
             onClick={onOpenStandards}
-            className="px-4 py-2 text-xs font-semibold text-white bg-zinc-950 rounded-xl hover:bg-zinc-900 transition-colors whitespace-nowrap shrink-0"
+            className="studio-guidelines-btn"
           >
             Guidelines
           </button>
         </div>
       </header>
 
-      {/* Workspace toolbar: tool switcher on the left, creator identity on the right. It shares
-          the page gutter with <main>, so nothing sits flush against the screen edge or on top of
-          the header actions. */}
+      {/* Workspace toolbar: Two primary studios on the left, handle & generation meter on the right */}
       <div className="studio-toolbar">
         <div className="studio-toolbar-row">
-          {activeTab !== 'library' && (
-            <nav aria-label={isCreate ? 'Creation tools' : 'Listening tools'} className="studio-subnav">
-              {(isCreate
-                ? [
-                    { id: 'bands', label: 'Social Music & Jingle Studio' },
-                    { id: 'pitch', label: 'Marketing & Video Pitch Studio' },
-                    { id: 'commercials', label: 'Commercials' },
-                    { id: 'creative', label: 'Creative assistant' },
-                  ]
-                : [
-                    { id: 'listen', label: 'Discover' },
-                    { id: 'stations', label: 'Radio preview' },
-                    { id: 'trending', label: 'Featured demos' },
-                  ]
-              ).map((item) => (
+          {isCreate && (
+            <nav aria-label="Creation tools" className="studio-subnav">
+              {[
+                { id: 'bands' as StudioTab, label: 'Social Music & Jingle Studio' },
+                { id: 'pitch' as StudioTab, label: 'Marketing & Video Pitch Studio' },
+              ].map((item) => (
                 <button
                   key={item.id}
+                  type="button"
                   data-testid={`nav-tool-${item.id}`}
                   aria-current={activeTab === item.id ? 'page' : undefined}
-                  onClick={() => setActiveTab(item.id as StudioTab)}
-                  className={`rounded-xl border px-4 py-2 text-sm ${
-                    activeTab === item.id
-                      ? 'border-gray-900 bg-gray-100 font-semibold'
-                      : 'border-gray-200'
-                  }`}
+                  onClick={() => setActiveTab(item.id)}
                 >
-                  {item.id === 'bands' ? (
-                    <Music2 size={21} />
-                  ) : item.id === 'pitch' ? (
-                    <Mic size={21} />
-                  ) : item.id === 'commercials' ? (
-                    <Megaphone size={21} />
-                  ) : item.id === 'creative' ? (
-                    <Sparkles size={21} />
-                  ) : null}
-                  {item.label}
+                  {item.id === 'bands' ? <Music2 size={19} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
+                  <span>{item.label}</span>
                 </button>
               ))}
             </nav>
           )}
 
-          {/* Handle identity and live-catalog status */}
+          {/* Handle identity & Generation meter */}
           <div className="studio-identity">
             <span className="studio-identity-label">Creator Handle:</span>
             {isEditingHandle ? (
@@ -163,6 +149,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   placeholder="@your_handle"
                 />
                 <button
+                  type="button"
                   onClick={() => {
                     const cleaned = handleDraft.trim().startsWith('@')
                       ? handleDraft.trim().replace(/\s+/g, '_')
@@ -170,24 +157,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                     if (cleaned.length > 2) setCreatorHandle(cleaned);
                     setIsEditingHandle(false);
                   }}
-                  className="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-semibold"
+                  className="studio-btn-publish"
                 >
                   Save Handle
                 </button>
               </div>
             ) : (
               <button
+                type="button"
                 onClick={() => {
                   setHandleDraft(creatorHandle);
                   setIsEditingHandle(true);
                 }}
-                className="font-mono font-semibold text-blue-600 hover:underline"
+                className="font-mono font-semibold hover:underline"
               >
                 {creatorHandle} (Change Handle)
               </button>
             )}
-            <span className="studio-identity-note">Drafts and library stay in this browser.</span>
-            <CatalogStatus />
+            <span className="studio-identity-note">Private local vault</span>
             <CreditStatus />
           </div>
         </div>
@@ -198,20 +185,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           </p>
         )}
 
-        {['listen', 'stations', 'trending'].includes(activeTab) && (
-          <ListenPreviewNote className="mb-4 text-sm text-gray-600" />
-        )}
-
-        {/* Kindness & Safety Alert Banner */}
         {safetyFeedback && (
           <div className="mb-8 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4 text-sm text-amber-900">
             <div className="flex items-center gap-3">
-              <Icons.ShieldCheck className="w-5 h-5 text-amber-700 shrink-0" />
+              <Icons.ShieldCheck className="w-5 h-5 shrink-0" />
               <span>{safetyFeedback}</span>
             </div>
             <button
+              type="button"
               onClick={() => setSafetyFeedback(null)}
-              className="px-3 py-1 text-xs font-semibold bg-white border border-amber-200 rounded-lg hover:bg-amber-100 shrink-0"
+              className="studio-btn-secondary shrink-0"
             >
               Dismiss
             </button>
@@ -222,19 +205,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div role="status" className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-4 text-sm text-emerald-950">
             <span>{communityNotice}</span>
             <div className="flex items-center gap-2 shrink-0">
-              {activeTab !== 'listen' && (
+              {activeTab !== 'library' && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('listen')}
-                  className="px-3 py-1 text-xs font-bold bg-gray-900 text-white rounded-lg"
+                  onClick={() => setActiveTab('library')}
+                  className="studio-btn-publish"
                 >
-                  Open Listen Showcase ↗
+                  Open My Library
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setCommunityNotice(null)}
-                className="px-3 py-1 text-xs font-semibold bg-white border border-emerald-200 rounded-lg"
+                className="studio-btn-secondary"
               >
                 Dismiss
               </button>

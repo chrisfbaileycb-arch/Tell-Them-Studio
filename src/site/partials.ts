@@ -21,6 +21,7 @@ import {
   formatUsd,
 } from '../config/plans';
 import { SITE } from '../config/site';
+import { THEME_INIT_INLINE_SCRIPT } from '../utils/theme';
 
 const esc = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -42,6 +43,8 @@ export const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
 } as const;
 
 export const icon = (name: keyof typeof ICONS, cls?: string): string => svg(ICONS[name], cls);
@@ -62,6 +65,7 @@ function siteHead(): string {
     '<link rel="preconnect" href="https://fonts.googleapis.com">',
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
     '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">',
+    `<script>${THEME_INIT_INLINE_SCRIPT}</script>`,
     '<link rel="stylesheet" href="/src/site/site.css">',
     "<script>document.documentElement.classList.add('js')</script>",
     '<meta name="tt-head" content="">',
@@ -82,7 +86,8 @@ function siteHeader(page: string): string {
           ${link('/#formats', 'Two Studios')}
           ${link('/#how', 'How it works')}
           ${link('/pricing', 'Pricing', 'pricing')}
-          ${link('/showcase', 'Showcase')}
+          ${link('/studio#library', 'Library')}
+          <button type="button" class="theme-toggle-btn" data-theme-toggle data-testid="site-theme-toggle" aria-label="Switch color theme" title="Switch Light or Dark mode">${icon('sun', 'icon icon-sun')}${icon('moon', 'icon icon-moon')}<span data-theme-label>Light</span></button>
           <a class="btn btn-primary btn-sm" href="/studio">Open the studio</a>
         </nav>
       </div>
@@ -99,14 +104,13 @@ function siteFooter(): string {
         <nav aria-label="Product">
           <h2>Product</h2>
           <a href="/studio">Studio</a>
-          <a href="/showcase">Community showcase</a>
+          <a href="/studio#library">My Library</a>
           <a href="/pricing">All-Access Pro Pricing</a>
         </nav>
         <nav aria-label="Studios">
           <h2>Two Studios</h2>
           <a href="/studio#bands">Social Music &amp; Jingle Studio</a>
           <a href="/studio#pitch">Marketing &amp; Video Pitch Studio</a>
-          <a href="/studio#commercials">Commercial Audio Spots</a>
         </nav>
         <nav aria-label="Legal">
           <h2>Legal</h2>

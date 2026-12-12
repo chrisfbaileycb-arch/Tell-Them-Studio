@@ -25,6 +25,8 @@ import {
   muxVideoWithStudioAudio,
   probeVideoFileMetadata,
 } from '../utils/videoUtils';
+import { saveVaultItem } from '../utils/libraryVault';
+import { readCreatorHandle } from '../utils/creatorHandle';
 import { SocialSeoPublishPanel } from './SocialSeoPublishPanel';
 
 export interface MuxableAudioTrack {
@@ -129,6 +131,8 @@ export const VideoAudioMuxer: React.FC<VideoAudioMuxerProps> = ({
     setStatusMessage(null);
     setExportingKind(kind);
     setProgress(5);
+    const owner = activeAudio.creatorHandle || readCreatorHandle();
+    const workspace = activeAudio.workspace || (workspaceLabel === 'Marketing & Video Pitch Studio' ? 'pitch' : 'music');
     try {
       if (kind === 'mp3') {
         const res = await exportAudioAsMp3({
@@ -136,7 +140,23 @@ export const VideoAudioMuxer: React.FC<VideoAudioMuxerProps> = ({
           title: activeAudio.title,
           onProgress: setProgress,
         });
-        setStatusMessage(`Downloaded ${res.filename} — ready for websites, pitch decks, apps, or CapCut.`);
+        void saveVaultItem({
+          id: `mp3-${activeAudio.id}-${Date.now()}`,
+          owner,
+          title: activeAudio.title,
+          category: workspace === 'pitch' ? 'voiceover' : 'song',
+          workspace,
+          genreOrPreset: activeAudio.genreOrPreset || activeAudio.subtitle || workspaceLabel,
+          durationLabel: activeAudio.durationLabel || lockedDuration,
+          scriptOrPrompt: activeAudio.scriptOrPrompt || '',
+          createdAt: new Date().toISOString(),
+          mimeType: res.blob.type || 'audio/mpeg',
+          filename: res.filename,
+          sizeBytes: res.blob.size,
+          coverImageUrl: activeAudio.coverImageUrl || undefined,
+          blob: res.blob,
+        });
+        setStatusMessage(`Downloaded ${res.filename} and saved privately to your Library.`);
       } else if (kind === 'mux-mp4') {
         if (!videoFile) {
           setErrorMessage('Drop or choose an edited .mp4 clip first to merge your studio audio.');
@@ -150,10 +170,26 @@ export const VideoAudioMuxer: React.FC<VideoAudioMuxerProps> = ({
           onProgress: setProgress,
         });
         setExportedVideo({ blob: res.blob, filename: res.filename });
+        void saveVaultItem({
+          id: `mux-${activeAudio.id}-${Date.now()}`,
+          owner,
+          title: `${activeAudio.title} (Muxed Video)`,
+          category: 'video',
+          workspace,
+          genreOrPreset: activeAudio.genreOrPreset || activeAudio.subtitle || workspaceLabel,
+          durationLabel: activeAudio.durationLabel || lockedDuration,
+          scriptOrPrompt: activeAudio.scriptOrPrompt || '',
+          createdAt: new Date().toISOString(),
+          mimeType: res.blob.type || 'video/mp4',
+          filename: res.filename,
+          sizeBytes: res.blob.size,
+          coverImageUrl: activeAudio.coverImageUrl || '/images/commercial-pitch-studio.jpg',
+          blob: res.blob,
+        });
         setStatusMessage(
           `Exported ${res.filename} locally with -c:v copy (${
             res.usedBlendMode === 'replace' ? 'original audio muted & replaced' : 'mixed & auto-ducked ~22% under video voice'
-          }).`
+          }) and saved to your Private Library.`
         );
       } else {
         const res = await exportAudioCoverVideoMp4({
@@ -166,7 +202,23 @@ export const VideoAudioMuxer: React.FC<VideoAudioMuxerProps> = ({
           onProgress: setProgress,
         });
         setExportedVideo({ blob: res.blob, filename: res.filename });
-        setStatusMessage(`Exported Audio Cover Video (${res.filename}) — ready for TikTok, Reels, or Shorts.`);
+        void saveVaultItem({
+          id: `cover-${activeAudio.id}-${Date.now()}`,
+          owner,
+          title: `${activeAudio.title} (Cover Video)`,
+          category: 'video',
+          workspace,
+          genreOrPreset: activeAudio.genreOrPreset || activeAudio.subtitle || workspaceLabel,
+          durationLabel: activeAudio.durationLabel || lockedDuration,
+          scriptOrPrompt: activeAudio.scriptOrPrompt || '',
+          createdAt: new Date().toISOString(),
+          mimeType: res.blob.type || 'video/mp4',
+          filename: res.filename,
+          sizeBytes: res.blob.size,
+          coverImageUrl: activeAudio.coverImageUrl || '/images/electric-afterglow.webp',
+          blob: res.blob,
+        });
+        setStatusMessage(`Exported Audio Cover Video (${res.filename}) and saved to your Private Library.`);
       }
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'Export failed in this browser.');

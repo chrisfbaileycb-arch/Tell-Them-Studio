@@ -30,36 +30,36 @@ const PAGES: StaticPage[] = [
     file: 'pricing.html',
     title: `Pricing · ${SITE.name}`,
     description:
-      'Membership plans with monthly credits for songs, podcasts and radio spots. Start free. Preview pricing: paid plans are not on sale yet.',
+      'All-Access Pro ($39.95/month or $399/year with 14-month first term) for Social Music & Jingle Studio and Marketing & Video Pitch Studio. Includes 3 free trial generations.',
   },
   {
     path: '/terms',
     file: 'terms.html',
     title: `Terms of use · ${SITE.name}`,
-    description: `The rules for using ${SITE.name}: what you bring, what you make, publishing and community standards.`,
+    description: `The rules for using ${SITE.name}: what you bring, what you make, commercial rights, and standards.`,
   },
   {
     path: '/privacy',
     file: 'privacy.html',
     title: `Privacy · ${SITE.name}`,
-    description: `What ${SITE.name} stores, what stays in your browser, and the choices you have.`,
+    description: `What ${SITE.name} stores, what stays private in your browser Library, and the choices you have.`,
   },
   {
     path: '/refunds',
     file: 'refunds.html',
     title: `Refunds and cancelling · ${SITE.name}`,
-    description: `How cancelling and refunds will work for ${SITE.name} paid plans.`,
+    description: `How cancelling and refunds work for ${SITE.name} All-Access Pro memberships.`,
   },
 ];
 
-/** The applications are self-contained pages; they keep their own static head. */
-const APPS: Record<string, string> = { '/studio': 'studio.html', '/showcase': 'showcase.html' };
+/** The studio application is a self-contained page; it keeps its own static head. */
+const APPS: Record<string, string> = { '/studio': 'studio.html' };
 
 /** `/name.html` addresses are redirected to the clean route so templates are never served raw. */
 const HTML_ALIASES: Record<string, string> = {
   index: '/',
   studio: '/studio',
-  showcase: '/showcase',
+  showcase: '/studio#library',
   ...Object.fromEntries(PAGES.filter((p) => p.path !== '/').map((p) => [p.file.replace(/\.html$/, ''), p.path])),
 };
 
@@ -109,7 +109,9 @@ export function createSiteRouter({ renderer, getContext }: SiteRouteOptions): Ro
     }
   };
   router.get('/studio', serveApp(APPS['/studio']));
-  router.get(['/showcase', '/showcase/{*splat}'], serveApp(APPS['/showcase']));
+  router.get(['/showcase', '/showcase/{*splat}'], (_req, res) => {
+    res.redirect(302, '/studio#library');
+  });
 
   // Public page for one published creation. Anything not publicly visible (private, pending
   // moderation, withdrawn) is indistinguishable from a creation that does not exist.
@@ -156,7 +158,6 @@ export function createSiteRouter({ renderer, getContext }: SiteRouteOptions): Ro
       const origin = publicOrigin(req);
       const entries: Array<{ loc: string; lastmod?: string }> = [
         ...PAGES.map((p) => ({ loc: `${origin}${p.path}` })),
-        { loc: `${origin}/showcase` },
       ];
       try {
         const ctx = await getContext();

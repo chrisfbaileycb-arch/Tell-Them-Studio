@@ -11,7 +11,8 @@
       (function () {
         var tab = location.hash.slice(1);
         if (/^(bands|singers|acoustic|create|stations|podcasts|pitch|commercials|holidays|trending|listen|library|creative)$/.test(tab)) {
-          location.replace('/studio#' + (tab === 'podcasts' ? 'pitch' : tab));
+          var target = tab === 'podcasts' ? 'pitch' : (tab === 'listen' || tab === 'stations' || tab === 'trending' ? 'library' : tab);
+          location.replace('/studio#' + target);
         }
       })();
     </script>
@@ -44,24 +45,69 @@
               </div>
               <div class="composer-actions">
                 <button class="btn btn-primary btn-lg" type="submit">
-                  <span>Start my song</span>
+                  <span>Start creating</span>
                   <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                 </button>
-                <p class="composer-note">Free during the preview. No account needed.</p>
+                <p class="composer-note">Start with 3 free trial generations. No card needed.</p>
               </div>
             </form>
           </div>
 
-          <div class="hero-art" aria-hidden="true">
-            <div class="hero-art-frame">
-              <img src="/images/electric-afterglow.webp" width="1254" height="1254" alt="" fetchpriority="high" decoding="async">
-              <div class="hero-art-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <!-- Dual-Mode Studio Preview Card -->
+          <div class="hero-showcase-card" data-testid="hero-dual-preview" aria-label="Dual studio preview showing Music Jingle and Commercial Video Pitch workflows">
+            <div class="hero-preview-topbar">
+              <span class="hero-preview-label">Two Studios · One All-Access Pro Workspace</span>
+              <span>30s · 45s · 60s · 90s</span>
             </div>
-            <ul class="hero-art-tags">
-              <li>Labeled as AI-made</li>
-              <li>Yours to download</li>
-              <li>Share with one link</li>
-            </ul>
+
+            <div class="hero-dual-grid">
+              <div class="hero-pane">
+                <div class="hero-pane-head">
+                  <span>Social Music &amp; Jingle</span>
+                  <span class="hero-pane-meta">30s · Sung Hook</span>
+                </div>
+                <div class="hero-music-thumb">
+                  <img src="/images/electric-afterglow.webp" width="640" height="480" alt="Electric guitar stage artwork for Social Music and Jingle Studio" fetchpriority="high" decoding="async">
+                  <div class="hero-art-bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="hero-pane-meta">Lyric splicer · Original songs &amp; beds</div>
+              </div>
+
+              <div class="hero-pane">
+                <div class="hero-pane-head">
+                  <span>Video Pitch Studio</span>
+                  <span class="hero-pane-meta">9:16 / 16:9</span>
+                </div>
+                <div class="hero-video-frame">
+                  <img src="/images/commercial-pitch-studio.jpg" width="640" height="360" alt="Commercial broadcast studio desk for ElevenLabs voiceovers and video pitches" fetchpriority="high" decoding="async">
+                  <div class="hero-video-scrim">
+                    <div class="hero-video-top">
+                      <span>ELEVENLABS MP3</span>
+                      <span>60s LOCK</span>
+                    </div>
+                    <div class="hero-video-bottom">
+                      <strong>2-Host Product Pitch</strong>
+                      <span>Lossless -c:v copy .mp4 muxer</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="hero-duck-meters" aria-hidden="true">
+                  <div class="hero-meter-row">
+                    <span>Voiceover</span>
+                    <div class="hero-meter-track"><div class="hero-meter-voice"></div></div>
+                  </div>
+                  <div class="hero-meter-row">
+                    <span>Ducked Bed</span>
+                    <div class="hero-meter-track"><div class="hero-meter-bed"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-preview-foot">
+              <span>Private Library Vault · Zero forced video watermarks</span>
+              <span class="hero-preview-seo">#LocalBusiness #BrandStory #TellThemStudio</span>
+            </div>
           </div>
         </div>
       </section>
@@ -75,25 +121,86 @@
           </header>
           <div class="cards cards-4">
             <article class="card">
-              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <div class="card-visual" aria-hidden="true">
+                <svg viewBox="0 0 240 96" fill="none">
+                  <defs>
+                    <linearGradient id="tt-g1" x1="0" y1="96" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#7c3aed"/><stop offset="1" stop-color="#ec4899"/>
+                    </linearGradient>
+                  </defs>
+                  <rect x="20" y="54" width="10" height="24" rx="5" fill="url(#tt-g1)" opacity=".55"/>
+                  <rect x="38" y="34" width="10" height="44" rx="5" fill="url(#tt-g1)" opacity=".8"/>
+                  <rect x="56" y="18" width="10" height="60" rx="5" fill="url(#tt-g1)"/>
+                  <rect x="74" y="40" width="10" height="38" rx="5" fill="url(#tt-g1)" opacity=".75"/>
+                  <rect x="92" y="26" width="10" height="52" rx="5" fill="url(#tt-g1)" opacity=".92"/>
+                  <rect x="110" y="46" width="10" height="32" rx="5" fill="url(#tt-g1)" opacity=".65"/>
+                  <path d="M148 64V26l54-8v38" stroke="url(#tt-g1)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="140" cy="66" r="9" stroke="url(#tt-g1)" stroke-width="4"/>
+                  <circle cx="194" cy="58" r="9" stroke="url(#tt-g1)" stroke-width="4"/>
+                </svg>
+              </div>
               <h3>Social Music &amp; Jingle Studio</h3>
               <p>30s–90s original songs (rock, hip-hop, pop, country, acoustic), custom sung jingles, lyric splicing, and auto-ducked social audio beds.</p>
               <a class="card-link" href="/studio#bands">Open Music &amp; Jingle Studio</a>
             </article>
+
             <article class="card">
-              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+              <div class="card-visual" aria-hidden="true">
+                <svg viewBox="0 0 240 96" fill="none">
+                  <defs>
+                    <linearGradient id="tt-g2" x1="0" y1="0" x2="240" y2="96" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#7c3aed"/><stop offset="1" stop-color="#10b981"/>
+                    </linearGradient>
+                  </defs>
+                  <rect x="28" y="20" width="24" height="38" rx="12" stroke="url(#tt-g2)" stroke-width="3.5"/>
+                  <path d="M20 46a20 20 0 0 0 40 0M40 66v12M30 78h20" stroke="url(#tt-g2)" stroke-width="3.5" stroke-linecap="round"/>
+                  <rect x="86" y="24" width="124" height="18" rx="9" fill="url(#tt-g2)" opacity=".18" stroke="url(#tt-g2)" stroke-width="2"/>
+                  <path d="M98 33h56M162 33h34" stroke="url(#tt-g2)" stroke-width="3" stroke-linecap="round"/>
+                  <rect x="86" y="54" width="124" height="18" rx="9" fill="url(#tt-g2)" opacity=".12" stroke="url(#tt-g2)" stroke-width="2"/>
+                  <path d="M98 63h38M144 63h50" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+              </div>
               <h3>Marketing &amp; Video Pitch Studio</h3>
               <p>30s–90s podcast-style single-narrator and 2-host audio pitches, commercial walkthrough voiceovers, and ElevenLabs studio MP3 rendering.</p>
               <a class="card-link" href="/studio#pitch">Open Marketing &amp; Pitch Studio</a>
             </article>
+
             <article class="card">
-              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+              <div class="card-visual" aria-hidden="true">
+                <svg viewBox="0 0 240 96" fill="none">
+                  <defs>
+                    <linearGradient id="tt-g3" x1="0" y1="0" x2="240" y2="96" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/>
+                    </linearGradient>
+                  </defs>
+                  <rect x="24" y="16" width="84" height="64" rx="10" stroke="url(#tt-g3)" stroke-width="3"/>
+                  <path d="M58 36l18 12-18 12V36z" fill="url(#tt-g3)"/>
+                  <path d="M118 48h24m-7-7 7 7-7 7" stroke="url(#tt-g3)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="150" y="20" width="66" height="22" rx="6" fill="url(#tt-g3)" opacity=".2" stroke="url(#tt-g3)" stroke-width="2"/>
+                  <rect x="150" y="50" width="66" height="22" rx="6" fill="#10b981" opacity=".2" stroke="#10b981" stroke-width="2"/>
+                  <path d="M160 31h46M160 61h30" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>
+                </svg>
+              </div>
               <h3>Browser .mp4 Video Polishing</h3>
               <p>Drop your edited .mp4 to auto-lock 30s–90s and merge lossless video + studio audio locally—0 generations, zero watermarks.</p>
               <a class="card-link" href="/studio#pitch">Try the browser muxer</a>
             </article>
+
             <article class="card">
-              <svg class="icon card-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+              <div class="card-visual" aria-hidden="true">
+                <svg viewBox="0 0 240 96" fill="none">
+                  <defs>
+                    <linearGradient id="tt-g4" x1="0" y1="0" x2="240" y2="96" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#a855f7"/><stop offset="1" stop-color="#ec4899"/>
+                    </linearGradient>
+                  </defs>
+                  <rect x="20" y="20" width="88" height="22" rx="11" fill="url(#tt-g4)" opacity=".18" stroke="url(#tt-g4)" stroke-width="2"/>
+                  <rect x="116" y="20" width="102" height="22" rx="11" fill="url(#tt-g4)" opacity=".18" stroke="url(#tt-g4)" stroke-width="2"/>
+                  <rect x="20" y="52" width="70" height="22" rx="11" fill="url(#tt-g4)" opacity=".18" stroke="url(#tt-g4)" stroke-width="2"/>
+                  <rect x="98" y="52" width="120" height="22" rx="11" fill="url(#tt-g4)" opacity=".32" stroke="url(#tt-g4)" stroke-width="2.5"/>
+                  <path d="M34 31h44M130 31h62M34 63h38M112 63h84" stroke="url(#tt-g4)" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+              </div>
               <h3>Editable 5-Tag SEO &amp; Flow-Through OAuth</h3>
               <p>Platform-ready captions with 5 editable hashtags (#TellThemStudio at #5) and session-scoped OAuth handoffs to YouTube Shorts, TikTok &amp; Reels.</p>
               <a class="card-link" href="/studio#bands">Open the studio</a>
@@ -107,23 +214,48 @@
         <div class="wrap">
           <header class="section-head">
             <p class="eyebrow">How it works</p>
-            <h2 id="how-title">From a sentence to something you can <em>share</em></h2>
+            <h2 id="how-title">From a sentence to something you can <em>publish</em></h2>
           </header>
           <ol class="steps">
             <li>
-              <span class="step-number">1</span>
+              <div class="step-top">
+                <span class="step-number">1</span>
+                <svg class="step-diagram" viewBox="0 0 112 44" fill="none" aria-hidden="true">
+                  <rect x="4" y="6" width="104" height="32" rx="8" stroke="currentColor" stroke-width="2" opacity=".45"/>
+                  <path d="M16 17h48M16 27h72" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </div>
               <h3>Describe it</h3>
-              <p>Say who it is for and what you want them to hear. One sentence is enough. If you would like help with the words, the creative assistant drafts lyrics with you.</p>
+              <p>Say who it is for and what you want them to hear—or paste rough notes for a pitch or walkthrough. One sentence is enough, and our Lyric Splicer and Script Polish tools help time every word.</p>
             </li>
             <li>
-              <span class="step-number">2</span>
+              <div class="step-top">
+                <span class="step-number">2</span>
+                <svg class="step-diagram" viewBox="0 0 112 44" fill="none" aria-hidden="true">
+                  <rect x="8" y="24" width="8" height="14" rx="4" fill="currentColor" opacity=".45"/>
+                  <rect x="24" y="14" width="8" height="24" rx="4" fill="currentColor" opacity=".7"/>
+                  <rect x="40" y="6" width="8" height="32" rx="4" fill="currentColor"/>
+                  <rect x="56" y="18" width="8" height="20" rx="4" fill="currentColor" opacity=".75"/>
+                  <rect x="72" y="10" width="8" height="28" rx="4" fill="currentColor" opacity=".9"/>
+                  <rect x="88" y="20" width="8" height="18" rx="4" fill="currentColor" opacity=".55"/>
+                </svg>
+              </div>
               <h3>Shape it</h3>
-              <p>Pick a genre, the voices and a length. Listen, adjust, and try again until it sounds like what you meant.</p>
+              <p>Lock 30s, 45s, 60s, or 90s, choose your genre or ElevenLabs voices, blend an auto-ducked music bed, and optionally drop your edited .mp4 to polish video and audio locally.</p>
             </li>
             <li>
-              <span class="step-number">3</span>
-              <h3>Share it</h3>
-              <p>Download the audio, export a lyric video, or publish to the community showcase and send a link.</p>
+              <div class="step-top">
+                <span class="step-number">3</span>
+                <svg class="step-diagram" viewBox="0 0 112 44" fill="none" aria-hidden="true">
+                  <rect x="8" y="8" width="42" height="28" rx="7" stroke="currentColor" stroke-width="2" opacity=".55"/>
+                  <path d="M24 16l10 6-10 6V16z" fill="currentColor"/>
+                  <path d="M58 22h18m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="92" cy="22" r="12" stroke="currentColor" stroke-width="2"/>
+                  <path d="M87 22l3 3 7-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <h3>Save or publish</h3>
+              <p>Save privately to your Library, download MP3/MP4, or publish straight to YouTube Shorts, TikTok, and Reels with your editable 5-tag SEO caption pack.</p>
             </li>
           </ol>
         </div>
@@ -135,83 +267,64 @@
           <header class="section-head">
             <p class="eyebrow">Our promises</p>
             <h2 id="trust-title">Honest <em>by design</em></h2>
-            <p class="section-lede">AI-made music raises fair questions. Here is how we answer them.</p>
+            <p class="section-lede">AI-made audio raises fair questions for creators and businesses. Here is how Tell Them Studio answers them.</p>
           </header>
           <ul class="promises">
             <li>
               <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
               <div>
                 <h3>Labeled, always</h3>
-                <p>Every creation carries an origin label: AI-generated, or a human voice with an AI band. The label travels with it into the showcase and into exported videos.</p>
-              </div>
-            </li>
-            <li>
-              <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              <div>
-                <h3>Your consent, your call</h3>
-                <p>You decide whether others may remix your work. Withdraw a published piece and it comes down, along with any remixes built on it.</p>
+                <p>Every creation carries a clear origin label—AI-generated music, ElevenLabs narration, or a human voice with an AI band—inside the studio and on exported files.</p>
               </div>
             </li>
             <li>
               <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
               <div>
                 <h3>We never hold your logins</h3>
-                <p>Publishing elsewhere is a handoff: you download and you upload, with your own account. Podcasts get a standard RSS feed that you submit yourself.</p>
+                <p>Publish via session-scoped flow-through OAuth 2.0 (kept in memory only, never saved to disk) or download clean MP3 and MP4 files directly to upload with your own account.</p>
               </div>
             </li>
             <li>
-              <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+              <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               <div>
-                <h3>A kind place to share</h3>
-                <p>Everything is screened before it is listed, every public track has a report button, and work that is reported repeatedly is hidden until it has been reviewed.</p>
+                <h3>Private by default</h3>
+                <p>Your commercial drafts, voiceovers, songs, and muxed videos stay in your private Library—never shared publicly unless you choose to export or post them.</p>
+              </div>
+            </li>
+            <li>
+              <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <div>
+                <h3>Commercial-ready rights</h3>
+                <p>All-Access Pro includes full commercial usage rights for business ads, websites, social media, and client promos—with zero forced promotional video watermarks.</p>
               </div>
             </li>
           </ul>
         </div>
       </section>
 
-      <!-- Community (live from the public catalog) -->
-      <section class="section section-band" id="community" aria-labelledby="community-title">
-        <div class="wrap">
-          <header class="section-head">
-            <p class="eyebrow">From the community</p>
-            <h2 id="community-title">Hear what people are <em>making</em></h2>
-          </header>
-          <div id="community-feed" class="feed" data-state="loading" aria-live="polite">
-            <p class="feed-status">Loading the latest published tracks…</p>
-          </div>
-          <noscript><p class="feed-status">Listen to published tracks in the <a href="/showcase">community showcase</a>.</p></noscript>
-          <audio id="community-audio" preload="none"></audio>
-          <p class="section-more"><a class="link-arrow" href="/showcase">Open the full showcase</a></p>
-        </div>
-      </section>
-
       <!-- For business -->
-      <section class="section" id="business" aria-labelledby="business-title">
+      <section class="section section-band" id="business" aria-labelledby="business-title">
         <div class="wrap split">
           <div>
             <p class="eyebrow">For shops, shows and organisations</p>
-            <h2 id="business-title">Sound like <em>yourself</em> on the air</h2>
-            <p class="section-lede">A grand opening, a fundraiser, a weekly update for members. Give us the brief and get a spot or an episode you can review, revise and take to your station or feed.</p>
+            <h2 id="business-title">Sound like <em>yourself</em> everywhere you publish</h2>
+            <p class="section-lede">A grand opening, a SaaS launch, a restaurant walkthrough, or a local event. Give us your brief and export a commercial-ready jingle or voiceover video in minutes.</p>
             <div class="actions">
               <a class="btn btn-secondary" href="/studio#pitch">Open Marketing &amp; Video Pitch Studio</a>
               <a class="btn btn-ghost" href="/studio#bands">Open Social Music &amp; Jingle Studio</a>
             </div>
           </div>
           <ul class="checklist">
-            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Script, tagline and voiceover</strong> in one pass, for 30 or 60 seconds.</span></li>
-            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>A three-frame storyboard</strong> if the spot is headed for video.</span></li>
-            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>No impersonation.</strong> Spots are written without celebrity sound-alikes, and every script is yours to review before it airs.</span></li>
-            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>A podcast feed you own.</strong> Schedule weekly episodes and submit the RSS feed wherever you like.</span></li>
+            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Timed scripts &amp; voiceovers</strong> calibrated for 30s, 45s, 60s, or 90s single-narrator and 2-host pitches.</span></li>
+            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Browser .mp4 video polishing</strong> using lossless <code>-c:v copy</code> muxing and auto-ducked instrumental beds—right on your device.</span></li>
+            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>No impersonation.</strong> Scripts and voices are original—never celebrity sound-alikes—and every word is yours to review before rendering.</span></li>
+            <li><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>1-Click Social &amp; Website Publishing:</strong> Auto-generated 5-tag SEO caption pack (<code>#TellThemStudio</code> at #5) with flow-through OAuth upload to YouTube Shorts, TikTok, and Reels, or clean <code>.mp4</code> embeds for your own site.</span></li>
           </ul>
-        </div>
-        <div class="wrap">
-          <p class="fineprint">Commercial-use licensing arrives with the Pro plan. Until those terms are published, please treat what you make as personal use.</p>
         </div>
       </section>
 
       <!-- Pricing preview -->
-      <section class="section section-band" id="pricing" aria-labelledby="pricing-title">
+      <section class="section" id="pricing" aria-labelledby="pricing-title">
         <div class="wrap">
           <header class="section-head">
             <p class="eyebrow">Everybody is a Pro</p>
@@ -220,12 +333,12 @@
           </header>
           <!--@pricing-notice-->
           <!--@pricing-compact-->
-          <p class="section-more"><a class="link-arrow" href="/pricing">See All-Access Pro &amp; $10 top-ups</a></p>
+          <p class="section-more"><a class="link-arrow" href="/pricing">View All-Access Pro &amp; $10 top-ups</a></p>
         </div>
       </section>
 
       <!-- FAQ -->
-      <section class="section" id="faq" aria-labelledby="faq-title">
+      <section class="section section-band" id="faq" aria-labelledby="faq-title">
         <div class="wrap wrap-narrow">
           <header class="section-head">
             <p class="eyebrow">Questions</p>
@@ -234,35 +347,35 @@
           <div class="faq">
             <details>
               <summary>Is the music really made by AI?</summary>
-              <p>Yes. Songs are generated with Google's Lyria models and voices with Gemini, from your description. Every creation carries a label that says so, in the studio, in the showcase and in the videos you export. If you sing over an instrumental, the label says that too.</p>
+              <p>Yes. Original songs and jingles are generated with Google's Lyria and Gemini models, and broadcast voiceovers and 2-host pitches run on ElevenLabs. Every creation carries a clear origin label inside the studio and on exported files.</p>
             </details>
             <details>
               <summary>Do I need an account?</summary>
-              <p>Not during the preview. You pick a handle and start. Your drafts and library are kept in your own browser, so export anything you want to keep before clearing your browser data. Accounts that follow you across devices are planned with the paid plans.</p>
+              <p>New visitors can test 3 free trial generations right away with no card needed. Subscribing to All-Access Pro unlocks 60 generations/month across both studios and saves your songs, voiceovers, and muxed .mp4 videos in your private Library.</p>
             </details>
             <details>
               <summary>What does it cost?</summary>
-              <p>Every creator gets the Free plan's monthly generation credits during the preview, and there is nothing to set up: AI runs on our servers, so you never need your own API key. Paid plans with more credits are planned and are not on sale yet. <a href="/pricing">See the planned pricing.</a></p>
+              <p>Start with 3 free trial generations. All-Access Pro is $39.95/month—or $399/year (2 months free, with a 14-month renewal date)—for 60 audio generations/month across both studios, plus unlimited script polishing, browser .mp4 muxing, and 5-tag SEO captions. Need extra renders? Add a $10.00 Top-Up Pack (+20 non-expiring rollover generations) anytime. <a href="/pricing">View All-Access Pro pricing.</a></p>
             </details>
             <details>
               <summary>Who owns what I make?</summary>
-              <p>What you write stays yours: your ideas, your scripts, and the lyrics you write or assemble in the studio, which you may use commercially on any plan. For the generated audio, the rules on AI-made work differ from place to place and also depend on our AI provider's terms, so we do not promise exclusive ownership. Our <a href="/terms">terms of use</a> explain what you can do with your creations.</p>
+              <p>What you write stays yours: your ideas, your scripts, and the lyrics you write or splice in the studio. Our <a href="/terms">terms of use</a> detail your rights for both written material and studio audio exports.</p>
             </details>
             <details>
               <summary>Can I use a song or a spot for my business?</summary>
-              <p>Commercial-use licensing is planned for the Pro plan. Until those terms are published, please treat what you make as personal use.</p>
+              <p>Yes. All-Access Pro subscribers get full commercial usage rights for business ads, websites, social media campaigns, and client promos, with zero forced promotional video watermarks.</p>
             </details>
             <details>
               <summary>Can I make something that sounds like a famous artist?</summary>
-              <p>No. The studio is for original work. It is not built to copy protected lyrics or melodies or to imitate a recognisable singer's voice, and our community rules do not allow it.</p>
+              <p>No. Tell Them Studio is built for original work. It is not designed to copy protected lyrics or melodies or imitate recognisable singers or celebrities.</p>
             </details>
             <details>
-              <summary>Can I put my song on Spotify or YouTube?</summary>
-              <p>You can download your audio and upload it yourself, and podcasts can publish a standard RSS feed that you submit to directories. We never ask for your logins to other platforms and never post for you. Each platform has its own rules for AI-made music, so check them first.</p>
+              <summary>Can I put my song or pitch video on YouTube, TikTok, or Instagram?</summary>
+              <p>Yes. Download clean MP3 and MP4 files directly from your private Library, or use our session-scoped flow-through OAuth 2.0 publishing panel to post straight to YouTube Shorts, TikTok, and Instagram Reels with your editable 5-tag SEO caption pack.</p>
             </details>
             <details>
-              <summary>What happens when the AI service is unavailable?</summary>
-              <p>It happens sometimes. When it does, the studio tells you plainly and shows a labeled placeholder instead of passing something off as your song.</p>
+              <summary>What happens when an audio render fails?</summary>
+              <p>Failed renders and demo fallbacks cost 0 generations and are automatically refunded to your monthly allowance, so you only pay for successful studio renders.</p>
             </details>
           </div>
         </div>
@@ -273,7 +386,7 @@
         <div class="wrap">
           <div class="cta-panel">
             <h2 id="cta-title">Who do you want to <em>tell?</em></h2>
-            <p>Start with one sentence and see where it goes.</p>
+            <p>Start with 3 free trial generations across both studios—no card needed.</p>
             <a class="btn btn-primary btn-lg" href="/studio">Open the studio</a>
           </div>
         </div>
