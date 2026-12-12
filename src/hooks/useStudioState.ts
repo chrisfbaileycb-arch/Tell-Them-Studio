@@ -537,7 +537,7 @@ export function useStudioState(setActiveTab: (tab: StudioTab) => void) {
 
       updateResult(newId, (r) => ({ ...r, fullPrompt: promptText }));
 
-      const { audioBase64, mimeType, rawText, fallback } = await requestMusicGeneration({
+      const { audioBase64, mimeType, rawText, fallback, renderId } = await requestMusicGeneration({
         promptText,
         isClip,
         images: selectedImages.map((img) => ({ data: img.data, mimeType: img.mimeType })),
@@ -565,7 +565,7 @@ export function useStudioState(setActiveTab: (tab: StudioTab) => void) {
           : 'Audio received. Duration is a generation target; review the actual playback length before export.'
       );
 
-      const title = await generateSongTitle(activePrompt, lyrics || activePrompt);
+      const title = await generateSongTitle(activePrompt, lyrics || activePrompt, renderId);
       const syncedVectorCover = createUniqueSongArtworkSvg({
         title,
         genre: genreDescription,
@@ -585,7 +585,8 @@ export function useStudioState(setActiveTab: (tab: StudioTab) => void) {
         'band',
         genreDescription,
         creatorHandle,
-        newId
+        newId,
+        renderId
       );
       updateResult(newId, (r) => ({ ...r, coverImageUrl }));
     } catch (err: unknown) {
@@ -684,7 +685,8 @@ export function useStudioState(setActiveTab: (tab: StudioTab) => void) {
         'podcast',
         'Podcast',
         creatorHandle,
-        newId
+        newId,
+        data.renderId
       );
 
       updateResult(newId, (r) => ({
@@ -788,7 +790,8 @@ export function useStudioState(setActiveTab: (tab: StudioTab) => void) {
         'commercial',
         'Broadcast Commercial',
         creatorHandle,
-        newId
+        newId,
+        data.renderId
       );
 
       updateResult(newId, (r) => ({

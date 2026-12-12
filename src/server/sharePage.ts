@@ -91,6 +91,11 @@ export function shareBody({ creation, handle, remixOf }: ShareView): string {
           }
           <audio controls preload="metadata" src="${e(audioPath(creation))}">Your browser cannot play this audio.</audio>
           <p class="share-provenance"><span class="badge">${e(creation.provenance)}</span><span>Made with ${e(SITE.name)}.</span></p>
+          <p class="share-permission" data-testid="share-remix-permission" data-remix-permitted="${creation.remixPermitted ? 'true' : 'false'}">${
+            creation.remixPermitted
+              ? `The creator allows remixes of this ${noun}, with credit to them.`
+              : `Listening only. The creator has not given permission to remix, re-upload or reuse this ${noun}.`
+          }</p>
           <div class="share-actions">
             <button class="btn btn-secondary" type="button" data-copy-link>Copy link</button>
             <a class="btn btn-primary" href="/studio">Make your own</a>

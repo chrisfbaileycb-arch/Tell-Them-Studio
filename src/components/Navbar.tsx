@@ -2,7 +2,7 @@ import React from 'react';
 import { AudioLines, Music2, Mic, Megaphone, Sparkles } from 'lucide-react';
 import { StudioTab } from '../../types';
 import { Icons } from '../../constants';
-import { CatalogStatus, ListenPreviewNote } from './CatalogStatus';
+import { CatalogStatus, CreditStatus, ListenPreviewNote } from './CatalogStatus';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
@@ -180,6 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
             <span className="studio-identity-note">Drafts and library stay in this browser.</span>
             <CatalogStatus />
+            <CreditStatus />
           </div>
         </div>
 

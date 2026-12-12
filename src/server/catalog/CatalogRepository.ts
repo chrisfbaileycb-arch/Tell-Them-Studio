@@ -90,6 +90,23 @@ export interface CatalogRepository extends DocStore {
   getModeration(creationId: string): Promise<PublicationModeration | null>;
   /** Upserts by `creationId`. */
   saveModeration(moderation: PublicationModeration): Promise<void>;
+
+  /**
+   * Monthly credit metering. Atomically adds `amount` to the creator's usage for `period` only
+   * when the new total stays within `allowance`; otherwise nothing changes and `ok` is false.
+   * Concurrent calls can never push usage past the allowance.
+   */
+  consumeCredits(creatorId: string, period: string, amount: number, allowance: number): Promise<CreditUsageResult>;
+  /** Gives back credits from an earlier `consumeCredits` (usage never drops below zero). Returns usage after. */
+  refundCredits(creatorId: string, period: string, amount: number): Promise<number>;
+  /** Credits used in `period` (0 when none). */
+  getCreditUsage(creatorId: string, period: string): Promise<number>;
+}
+
+export interface CreditUsageResult {
+  ok: boolean;
+  /** Usage for the period after the call (unchanged when `ok` is false). */
+  used: number;
 }
 
 /** Cursor helpers shared by drivers: `${createdAt}|${id}`, sorted descending. */

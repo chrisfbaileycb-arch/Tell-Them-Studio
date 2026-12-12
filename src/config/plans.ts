@@ -27,11 +27,17 @@ export interface Plan {
 
 /** What one render costs. A credit is roughly one short render; longer formats cost more. */
 export const CREDIT_COSTS = [
+  { id: 'lyrics', label: 'Lyric draft or creative-assistant request', credits: 1 },
   { id: 'clip', label: '30-second hook or jingle', credits: 1 },
   { id: 'commercial', label: 'Radio spot, 30 or 60 seconds', credits: 1 },
   { id: 'song', label: 'Full song', credits: 2 },
   { id: 'podcast', label: 'Podcast episode, 5 to 10 minutes', credits: 3 },
 ] as const;
+
+export type CreditAction = (typeof CREDIT_COSTS)[number]['id'];
+
+/** Credits one request of `action` uses. */
+export const creditCost = (action: CreditAction): number => CREDIT_COSTS.find((c) => c.id === action)!.credits;
 
 export const SONG_CREDITS = 2;
 
@@ -86,7 +92,7 @@ export const TOP_UP = { price: 8, credits: 40, validMonths: 12 };
 export const PRICING_STATUS = {
   onSale: false,
   notice:
-    'Preview pricing. Paid plans are not on sale yet. The studio is free to use during the preview, and plan details may change before launch.',
+    'Preview pricing. Paid plans are not on sale yet. During the preview every creator handle gets the Free plan\'s monthly credits, and plan details may change before launch.',
 };
 
 /** Whole-dollar monthly equivalent of the annual price, or null without an annual option. */
@@ -95,5 +101,7 @@ export const annualPerMonth = (plan: Plan): number | null => (plan.annual === nu
 /** Percentage saved by paying annually, rounded to a whole number. */
 export const annualSaving = (plan: Plan): number =>
   plan.annual === null || plan.monthly === 0 ? 0 : Math.round((1 - plan.annual / (plan.monthly * 12)) * 100);
+
+export const planById = (id: string | null | undefined): Plan => PLANS.find((p) => p.id === id) ?? PLANS[0];
 
 export const songsPerMonth = (plan: Plan): number => Math.floor(plan.credits / SONG_CREDITS);

@@ -36,6 +36,8 @@ import {
 import { subscribeCreatorHandle } from "../utils/creatorHandle";
 import { handleDownloadVideo } from "../utils/videoUtils";
 import { DistributionPanel } from "./DistributionPanel";
+import { creditErrorFrom, noteCredits } from "../utils/creditsClient";
+import { LyricOwnershipNotice } from "./LyricOwnershipNotice";
 import "./creative.css";
 
 type LibraryContextValue = {
@@ -599,9 +601,13 @@ export function CreativeWorkspace({
           rightsConfirmed: rights,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok)
-        throw new Error(data.error || "The assistant is unavailable.");
+        throw (
+          creditErrorFrom(res.status, data) ??
+          new Error(data?.error || "The assistant is unavailable.")
+        );
+      noteCredits(data.credits);
       setReply(data.text);
       setMessages((m) => [
         ...m,
@@ -1158,10 +1164,11 @@ export function CreativeWorkspace({
           {tool !== "Mashup & vocals" && (
             <section className="cw-panel">
               <h2>{tool}</h2><p className="cw-note">Text drafts and conversations are saved in this browser per tool. Audio references must be selected again after leaving.</p>
+              {tool === "Lyrics designer" && <LyricOwnershipNotice className="cw-note" />}
               <button disabled={busy} onClick={() => { if (window.confirm("Clear this tool’s conversation and draft?")) { setMessages([]); setInput(""); setReply(""); } }}>Clear this conversation</button>
               <p>
                 {tool === "Lyrics designer"
-                  ? "Find a theme, shape verses, refine a chorus. AI drafts stay editable and can go directly into the song studio."
+                  ? "Find a theme, shape verses, refine a chorus. AI drafts stay editable and can go directly into the song studio. Each request uses 1 credit."
                   : tool === "Sound discovery"
                     ? "Describe a sound or upload a permitted excerpt. Get broad genre, instrumentation, mood, and rhythm suggestions—not artist identification, voice cloning, or a recipe for copying a song."
                     : tool === "Music video & anime"

@@ -175,7 +175,8 @@ function creditTable(): string {
         <tbody>
           ${CREDIT_COSTS.map((c) => `<tr><th scope="row">${esc(c.label)}</th><td>${c.credits}</td></tr>`).join('\n          ')}
           <tr><th scope="row">Lyric or visualizer video export</th><td>Free</td></tr>
-          <tr><th scope="row">Lyrics help from the creative assistant</th><td>Free</td></tr>
+          <tr><th scope="row">Editing, splicing and reordering lyrics you already have</th><td>Free</td></tr>
+          <tr><th scope="row">A render that falls back to a labeled placeholder</th><td>Refunded</td></tr>
         </tbody>
       </table>`;
 }

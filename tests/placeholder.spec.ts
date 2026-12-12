@@ -7,6 +7,9 @@ import { expect, test } from '@playwright/test';
  */
 test.describe('placeholder results are labelled honestly', () => {
   test('every generation endpoint declares a placeholder', async ({ request }) => {
+    // Generation is metered per creator, so a session is required even for placeholders.
+    const handle = `@ph_${Math.random().toString(36).slice(2, 10)}`;
+    expect((await request.post('/api/session', { data: { handle } })).status()).toBe(201);
     const music = await request.post('/api/generate-music', {
       data: { promptText: 'Generate a radio single performed by a Rock Band.', isClip: false },
     });
@@ -35,7 +38,10 @@ test.describe('placeholder results are labelled honestly', () => {
   });
 
   test('the studio shows a placeholder as a placeholder, not as a finished song', async ({ page }) => {
+    const handle = `@ph_${Math.random().toString(36).slice(2, 10)}`;
+    await page.addInitScript((h) => localStorage.setItem('tell-them-handle', h), handle);
     await page.goto('/studio');
+    await expect(page.getByTestId('catalog-status')).toHaveAttribute('data-catalog-status', 'online');
     await page.getByRole('button', { name: /Create music/ }).click();
 
     const notice = page.getByTestId('fallback-notice').first();
